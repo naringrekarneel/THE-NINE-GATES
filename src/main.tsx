@@ -1,0 +1,23 @@
+import React from 'react';
+import ReactDOM from 'react-dom/client';
+import { App } from './App';
+import { CombatActionLab } from './lab/CombatActionLab';
+import { DemoDuelLab } from './lab/DemoDuelLab';
+import { TrainerActionLab } from './lab/TrainerActionLab';
+import './index.css';
+
+const labMode = new URLSearchParams(window.location.search).get('lab');
+
+ReactDOM.createRoot(document.getElementById('root')!).render(
+  <React.StrictMode>
+    {labMode === 'combat' ? (
+      <CombatActionLab />
+    ) : labMode === 'trainer' ? (
+      <TrainerActionLab />
+    ) : labMode === 'duel' ? (
+      <DemoDuelLab />
+    ) : (
+      <App />
+    )}
+  </React.StrictMode>
+);

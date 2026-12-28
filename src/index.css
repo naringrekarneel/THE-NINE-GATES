@@ -1,0 +1,357 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --abyss: #090b10;
+  --slate-ruin: #131826;
+  --mist-ruin: #1d2538;
+  --divine-gold: #f5d076;
+  --ember: #ff7b39;
+  --ash-white: #e6e1d6;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background-color: var(--abyss);
+  color: var(--ash-white);
+  overflow: hidden;
+  font-family: 'Cormorant Garamond', Georgia, 'Palatino Linotype', serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+canvas {
+  display: block;
+}
+
+@keyframes ash-drift {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: var(--ash-opacity, 0.55);
+  }
+  85% {
+    opacity: var(--ash-opacity, 0.45);
+  }
+  100% {
+    transform: translate3d(var(--ash-dx, -40px), -108vh, 0) rotate(220deg);
+    opacity: 0;
+  }
+}
+
+@keyframes subtle-pulse {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes fade-in-slow {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes vignette-breathe {
+  0%,
+  100% {
+    opacity: 0.85;
+  }
+  50% {
+    opacity: 0.96;
+  }
+}
+
+@keyframes tremor {
+  0% {
+    transform: translate(0, 0);
+  }
+  20% {
+    transform: translate(-2px, 1px);
+  }
+  40% {
+    transform: translate(2px, -1px);
+  }
+  60% {
+    transform: translate(-1px, -2px);
+  }
+  80% {
+    transform: translate(2px, 1px);
+  }
+  100% {
+    transform: translate(0, 0);
+  }
+}
+
+.vignette-overlay {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(9, 11, 16, 0) 34%,
+    rgba(9, 11, 16, 0.62) 72%,
+    rgba(4, 5, 9, 0.94) 100%
+  );
+  animation: vignette-breathe 7s ease-in-out infinite;
+}
+
+.ash-mote {
+  position: absolute;
+  bottom: -16px;
+  border-radius: 9999px;
+  pointer-events: none;
+  animation-name: ash-drift;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.animate-fade-in-slow {
+  animation: fade-in-slow 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-subtle-pulse {
+  animation: subtle-pulse 3.2s ease-in-out infinite;
+}
+
+.text-gold-glow {
+  text-shadow:
+    0 0 18px rgba(245, 208, 118, 0.38),
+    0 0 42px rgba(255, 123, 57, 0.2);
+}
+
+.divine-hairline {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(245, 208, 118, 0.25) 20%,
+    rgba(245, 208, 118, 0.85) 50%,
+    rgba(245, 208, 118, 0.25) 80%,
+    transparent 100%
+  );
+}
+
+/* ===== Title Menu Sword & First Gate Aura Animations ===== */
+@keyframes sword-breathe {
+  0%,
+  100% {
+    opacity: 0.62;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes blade-sweep {
+  0% {
+    stroke-dashoffset: 256;
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.95;
+  }
+  72% {
+    opacity: 0.85;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes wisp-flow {
+  0% {
+    stroke-dashoffset: 205;
+    opacity: 0.2;
+  }
+  45% {
+    opacity: 0.88;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0.15;
+  }
+}
+
+@keyframes tip-flare {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.75);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.38);
+  }
+}
+
+@keyframes gate-breathe {
+  0%,
+  100% {
+    opacity: 0.36;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 0.72;
+    transform: scale(1.07);
+  }
+}
+
+@keyframes portal-churn {
+  0%,
+  100% {
+    opacity: 0.58;
+    transform: scale(0.95, 0.96) translateY(3px);
+  }
+  50% {
+    opacity: 0.94;
+    transform: scale(1.07, 1.04) translateY(-4px);
+  }
+}
+
+@keyframes gate-tendril {
+  0% {
+    stroke-dashoffset: 178;
+    opacity: 0.15;
+  }
+  50% {
+    opacity: 0.72;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0.12;
+  }
+}
+
+@keyframes rune-pulse {
+  0%,
+  100% {
+    opacity: 0.32;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+@keyframes eye-flare {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  20% {
+    opacity: 0.95;
+  }
+  55% {
+    opacity: 0.72;
+  }
+  80% {
+    opacity: 1;
+  }
+}
+
+@keyframes fire-flicker {
+  0%,
+  100% {
+    opacity: 0.62;
+    transform: scale(0.94, 0.92);
+  }
+  25% {
+    opacity: 0.9;
+    transform: scale(1.04, 1.08);
+  }
+  55% {
+    opacity: 0.74;
+    transform: scale(0.98, 0.96);
+  }
+  80% {
+    opacity: 0.96;
+    transform: scale(1.06, 1.11);
+  }
+}
+
+.aura-sword-breathe {
+  animation: sword-breathe 3.4s ease-in-out infinite;
+}
+
+.aura-blade-sweep {
+  animation: blade-sweep 2.8s ease-in-out infinite;
+}
+
+.aura-wisp-flow {
+  animation: wisp-flow 3.6s linear infinite;
+}
+
+.aura-wisp-flow-slow {
+  animation: wisp-flow 4.4s linear infinite reverse;
+}
+
+.aura-tip-flare {
+  animation: tip-flare 2.4s ease-in-out infinite;
+}
+
+.aura-gate-breathe {
+  animation: gate-breathe 4.6s ease-in-out infinite;
+}
+
+.aura-portal-churn {
+  animation: portal-churn 3.2s ease-in-out infinite;
+}
+
+.aura-gate-tendril {
+  animation: gate-tendril 3.8s linear infinite;
+}
+
+.aura-gate-tendril-rev {
+  animation: gate-tendril 4.5s linear infinite;
+  animation-delay: -1.8s;
+}
+
+.aura-rune-pulse {
+  animation: rune-pulse 3.1s ease-in-out infinite;
+}
+
+.aura-eye-flare {
+  animation: eye-flare 3.8s ease-in-out infinite;
+}
+
+.aura-eye-secondary {
+  animation: eye-flare 5.2s ease-in-out infinite;
+  animation-delay: -1.4s;
+}
+
+.aura-fire-flicker {
+  animation: fire-flicker 1.9s ease-in-out infinite;
+}
+
+.aura-fire-flicker-alt {
+  animation: fire-flicker 2.25s ease-in-out infinite;
+  animation-delay: -0.9s;
+}
+
+@keyframes warrior-breathe {
+  0%,
+  100% {
+    transform: translateY(0) scaleY(1);
+  }
+  50% {
+    transform: translateY(-3px) scaleY(1.018);
+  }
+}
+
+.menu-warrior-breathe {
+  animation: warrior-breathe 3.8s ease-in-out infinite;
+}

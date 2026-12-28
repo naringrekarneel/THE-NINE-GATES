@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { SaveData } from '../utils/saveState';
+import { KeyBindingsEditor } from './KeyBindingsEditor';
 
 interface OptionsModalProps {
   muted: boolean;
@@ -105,19 +106,9 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
           </div>
         </div>
 
-        {/* Controls Summary */}
+        {/* Interactive Key Mapping */}
         <div className="border-b border-[#1c2436] py-3.5">
-          <p className="mb-2 font-display text-xs uppercase tracking-[0.22em] text-[#e6e1d6]">
-            Controls
-          </p>
-          <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 font-body text-[15px] text-[#aeb9cf]">
-            <span><strong className="text-[#f5d076]">A / D</strong> — Move Left / Right</span>
-            <span><strong className="text-[#f5d076]">Space</strong> — Jump Low Sweep</span>
-            <span><strong className="text-[#f5d076]">Left Click</strong> — Attack (3-Hit)</span>
-            <span><strong className="text-[#f5d076]">Right Click</strong> — Block / Parry</span>
-            <span><strong className="text-[#f5d076]">Left Shift</strong> — Dodge Roll</span>
-            <span><strong className="text-[#f5d076]">R</strong> — Restart Duel</span>
-          </div>
+          <KeyBindingsEditor />
         </div>
 
         {/* Save Data Management */}

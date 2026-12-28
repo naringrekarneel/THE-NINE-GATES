@@ -1,5 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { KeyBindingsEditor } from '../components/KeyBindingsEditor';
 import { soundSynth } from '../game/soundSynth';
+import {
+  BINDINGS_CHANGED_EVENT,
+  KeyBindings,
+  formatBinding,
+  isBindingHeld,
+  isBindingJustPressed,
+  loadKeyBindings,
+  mouseButtonToCode,
+} from '../utils/keyBindings';
 import {
   ActionState,
   POSES,
@@ -89,12 +99,16 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
   const restartRef = useRef<() => void>(() => {});
   const [muted, setMuted] = useState(false);
   const [showTutorial, setShowTutorial] = useState(true);
+  const [showKeys, setShowKeys] = useState(false);
+  const showKeysRef = useRef(false);
+  const [bindings, setBindings] = useState<KeyBindings>(() => loadKeyBindings());
+  const bindingsRef = useRef<KeyBindings>(bindings);
   const tutorialOpenRef = useRef(true);
   const bellPlayedRef = useRef(false);
 
   const closeTutorial = () => {
     setShowTutorial(false);
-    tutorialOpenRef.current = false;
+    tutorialOpenRef.current = showKeysRef.current;
     if (!bellPlayedRef.current) {
       bellPlayedRef.current = true;
       soundSynth.playTempleBell();
@@ -102,8 +116,19 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
   };
 
   useEffect(() => {
-    tutorialOpenRef.current = showTutorial;
-  }, [showTutorial]);
+    showKeysRef.current = showKeys;
+    tutorialOpenRef.current = showTutorial || showKeys;
+  }, [showTutorial, showKeys]);
+
+  useEffect(() => {
+    const sync = () => {
+      const next = loadKeyBindings();
+      setBindings(next);
+      bindingsRef.current = next;
+    };
+    window.addEventListener(BINDINGS_CHANGED_EVENT, sync);
+    return () => window.removeEventListener(BINDINGS_CHANGED_EVENT, sync);
+  }, []);
 
   const [hud, setHud] = useState<{
     playerHp: number;
@@ -225,8 +250,8 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
 
     const keys = new Set<string>();
     const justPressed = new Set<string>();
-    let mouseAttack = false;
-    let mouseBlock = false;
+    const mouseButtons = new Set<string>();
+    const justPressedMouse = new Set<string>();
 
     const addSparks = (x: number, y: number, count: number, color: string) => {
       for (let i = 0; i < count; i++) {
@@ -343,7 +368,10 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
       stamina = Math.max(0, stamina - 18);
       isBlocking = false;
       pQueued = false;
-      const moveDir = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+      const b = bindingsRef.current;
+      const moveDir =
+        (isBindingHeld(b.moveRight, keys, mouseButtons) ? 1 : 0) -
+        (isBindingHeld(b.moveLeft, keys, mouseButtons) ? 1 : 0);
       pFacing = (moveDir !== 0 ? moveDir : pFacing) as 1 | -1;
       pvx = pFacing * 640;
       addSparks(px, FLOOR_Y - 6, 8, '#d8c3a5');
@@ -404,7 +432,7 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
 
       if (pHp <= 0) {
         outcome = 'DEFEAT';
-        setBanner('STAND AGAIN — PRESS R', 999);
+        setBanner(`STAND AGAIN — PRESS ${formatBinding(bindingsRef.current.restart, true).toUpperCase()}`, 999);
         soundSynth.playTempleBell();
       }
     };
@@ -413,11 +441,12 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
       if (tutorialOpenRef.current) {
         if (e.code === 'Enter' || e.code === 'Escape') {
           e.preventDefault();
-          closeTutorial();
+          if (showKeysRef.current) setShowKeys(false);
+          else closeTutorial();
         }
         return;
       }
-      if (e.code === 'KeyR' && outcome !== 'PLAYING') {
+      if (e.code === bindingsRef.current.restart && outcome !== 'PLAYING') {
         resetDuel();
         return;
       }
@@ -431,11 +460,14 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
     const onMouseDown = (e: MouseEvent) => {
       if (tutorialOpenRef.current) return;
       if ((e.target as HTMLElement)?.closest('button, a')) return;
-      if (e.button === 0) mouseAttack = true;
-      if (e.button === 2) mouseBlock = true;
+      const code = mouseButtonToCode(e.button);
+      if (!code) return;
+      if (!mouseButtons.has(code)) justPressedMouse.add(code);
+      mouseButtons.add(code);
     };
     const onMouseUp = (e: MouseEvent) => {
-      if (e.button === 2) mouseBlock = false;
+      const code = mouseButtonToCode(e.button);
+      if (code) mouseButtons.delete(code);
     };
     const onCtx = (e: MouseEvent) => e.preventDefault();
 
@@ -523,14 +555,17 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
           if (comboTimer <= 0) combo = 0;
         }
 
-        // Exact player controls
-        const moveDir = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
-        const wantAttack = mouseAttack;
-        const wantBlock = mouseBlock;
-        const wantDodge = justPressed.has('ShiftLeft');
-        const wantJump = justPressed.has('Space');
-        mouseAttack = false;
+        // Dynamic user-remappable controls
+        const b = bindingsRef.current;
+        const moveDir =
+          (isBindingHeld(b.moveRight, keys, mouseButtons) ? 1 : 0) -
+          (isBindingHeld(b.moveLeft, keys, mouseButtons) ? 1 : 0);
+        const wantAttack = isBindingJustPressed(b.attack, justPressed, justPressedMouse);
+        const wantBlock = isBindingHeld(b.block, keys, mouseButtons);
+        const wantDodge = isBindingJustPressed(b.dodge, justPressed, justPressedMouse);
+        const wantJump = isBindingJustPressed(b.jump, justPressed, justPressedMouse);
         justPressed.clear();
+        justPressedMouse.clear();
 
         // ===== PLAYER UPDATE =====
         if (pAction === 'IDLE' || pAction === 'RUN' || pAction === 'JUMP' || pAction === 'BLOCK') {
@@ -1040,12 +1075,13 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
           ctx.closePath();
           ctx.fill();
 
+          const blockLbl = formatBinding(bindingsRef.current.block, true).toUpperCase();
           ctx.font = '700 13px "Cinzel", Georgia, serif';
           ctx.textAlign = 'center';
           ctx.fillStyle = '#090b10';
-          ctx.fillText('PARRY · RMB', sx + 1, sy - 33);
+          ctx.fillText(`PARRY · ${blockLbl}`, sx + 1, sy - 33);
           ctx.fillStyle = glintHot ? '#fff8d6' : '#f5d076';
-          ctx.fillText('PARRY · RMB', sx, sy - 34);
+          ctx.fillText(`PARRY · ${blockLbl}`, sx, sy - 34);
         } else if (tAction === 'LOW_SWEEP') {
           // UNBLOCKABLE: Crimson-orange diamond warning (breaks guard -> JUMP!)
           ctx.shadowColor = '#ff4b2b';
@@ -1064,11 +1100,12 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
           ctx.fillStyle = '#fff5ee';
           ctx.fillText('!', sx, sy + 6);
 
+          const jumpLbl = formatBinding(bindingsRef.current.jump, true).toUpperCase();
           ctx.font = '700 13px "Cinzel", Georgia, serif';
           ctx.fillStyle = '#090b10';
-          ctx.fillText('JUMP · SPACE', sx + 1, sy - 27);
+          ctx.fillText(`JUMP · ${jumpLbl}`, sx + 1, sy - 27);
           ctx.fillStyle = '#ff8a5c';
-          ctx.fillText('JUMP · SPACE', sx, sy - 28);
+          ctx.fillText(`JUMP · ${jumpLbl}`, sx, sy - 28);
         } else if (tAction === 'THRUST') {
           // THRUST: Ice-blue lane line + dodge chevron
           ctx.strokeStyle = `rgba(125, 211, 252, ${0.35 + teleNorm * 0.55})`;
@@ -1080,14 +1117,15 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
           ctx.stroke();
           ctx.setLineDash([]);
 
+          const dodgeLbl = formatBinding(bindingsRef.current.dodge, true).toUpperCase();
           ctx.shadowColor = '#38bdf8';
           ctx.shadowBlur = 18;
           ctx.font = '700 13px "Cinzel", Georgia, serif';
           ctx.textAlign = 'center';
           ctx.fillStyle = '#090b10';
-          ctx.fillText('DODGE · SHIFT', sx + 1, sy - 14);
+          ctx.fillText(`DODGE · ${dodgeLbl}`, sx + 1, sy - 14);
           ctx.fillStyle = '#7dd3fc';
-          ctx.fillText('DODGE · SHIFT', sx, sy - 15);
+          ctx.fillText(`DODGE · ${dodgeLbl}`, sx, sy - 15);
         }
         ctx.restore();
       }
@@ -1278,6 +1316,13 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
           )}
           <button
             type="button"
+            onClick={() => setShowKeys(true)}
+            className="border border-[#38bdf8]/55 bg-[#101c2a] px-2.5 py-1 font-display text-[10px] uppercase tracking-[0.16em] text-[#7dd3fc] hover:bg-[#17283b]"
+          >
+            Keys
+          </button>
+          <button
+            type="button"
             onClick={() => setShowTutorial(true)}
             className="border border-[#f5d076]/55 bg-[#131826] px-2.5 py-1 font-display text-[10px] uppercase tracking-[0.16em] text-[#f5d076] hover:bg-[#f5d076]/15"
           >
@@ -1288,7 +1333,7 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
             onClick={() => restartRef.current()}
             className="border border-[#ff7b39]/65 bg-[#2a1813] px-3 py-1 font-display text-[10px] uppercase tracking-[0.16em] text-[#ffc4a3] hover:bg-[#3d2119]"
           >
-            Restart (R)
+            Restart ({formatBinding(bindings.restart, true)})
           </button>
           <button
             type="button"
@@ -1463,7 +1508,7 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
                       </span>
                     </div>
                     <p className="font-body text-sm leading-snug text-[#efe6d1]">
-                      <strong>High Swing.</strong> Tap <strong>Right Click</strong> as the golden ring closes to <strong>Perfect Parry</strong> — takes 0 damage, restores <strong>+30 Defense</strong>, and <strong>staggers</strong> the Trainer wide open.
+                      <strong>High Swing.</strong> Tap <strong>{formatBinding(bindings.block)}</strong> as the golden ring closes to <strong>Perfect Parry</strong> — takes 0 damage, restores <strong>+30 Defense</strong>, and <strong>staggers</strong> the Trainer wide open.
                     </p>
                   </div>
 
@@ -1476,7 +1521,7 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
                       </span>
                     </div>
                     <p className="font-body text-sm leading-snug text-[#f2deda]">
-                      <strong>Low Sweep (!).</strong> Hits your guard hardest (<strong>-50 Defense</strong>). Press <strong>Space</strong> to leap cleanly over the staff and score a Sweep Jump trial.
+                      <strong>Low Sweep (!).</strong> Hits your guard hardest (<strong>-50 Defense</strong>). Press <strong>{formatBinding(bindings.jump)}</strong> to leap cleanly over the staff and score a Sweep Jump trial.
                     </p>
                   </div>
 
@@ -1489,7 +1534,7 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
                       </span>
                     </div>
                     <p className="font-body text-sm leading-snug text-[#dceef8]">
-                      <strong>Piercing Thrust.</strong> Dashed blue lane marks his lunge. Press <strong>Left Shift</strong> to Dodge Roll straight through with i-frames (blocking drains <strong>-34 Defense</strong>).
+                      <strong>Piercing Thrust.</strong> Dashed blue lane marks his lunge. Press <strong>{formatBinding(bindings.dodge)}</strong> to Dodge Roll straight through with i-frames (blocking drains <strong>-34 Defense</strong>).
                     </p>
                   </div>
                 </div>
@@ -1517,23 +1562,33 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
                     </span>
                   </div>
                   <p className="font-body text-sm leading-snug text-[#cfd6e5]">
-                    Holding <strong>Right Click</strong> blocks hits for <strong>0 Health damage</strong> and drains Defense instead (<strong>-28</strong> High · <strong>-34</strong> Thrust · <strong>-50</strong> Low). Guard <strong>only breaks at 0</strong> (<strong>-2 HP</strong> on Low, <strong>-1</strong> otherwise), then refills. Release block to recharge (<strong>+16/s</strong>).
+                    Holding <strong>{formatBinding(bindings.block)}</strong> blocks hits for <strong>0 Health damage</strong> and drains Defense instead (<strong>-28</strong> High · <strong>-34</strong> Thrust · <strong>-50</strong> Low). Guard <strong>only breaks at 0</strong> (<strong>-2 HP</strong> on Low, <strong>-1</strong> otherwise), then refills. Release block to recharge (<strong>+16/s</strong>).
                   </p>
                 </div>
               </div>
 
               {/* Compact Controls Row */}
               <div className="mb-5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 border border-[#222c42] bg-[#090c14] px-3 py-2 font-display text-[10px] uppercase tracking-[0.18em] text-[#b9c2d6]">
-                <span><strong className="text-[#f5d076]">A / D</strong> Move</span>
-                <span><strong className="text-[#f5d076]">Space</strong> Jump</span>
-                <span><strong className="text-[#f5d076]">Left Click</strong> 3-Hit Combo</span>
-                <span><strong className="text-[#f5d076]">Right Click</strong> Block / Parry</span>
-                <span><strong className="text-[#f5d076]">Left Shift</strong> Dodge</span>
-                <span><strong className="text-[#f5d076]">R</strong> Restart</span>
+                <span><strong className="text-[#f5d076]">{formatBinding(bindings.moveLeft)} / {formatBinding(bindings.moveRight)}</strong> Move</span>
+                <span><strong className="text-[#f5d076]">{formatBinding(bindings.jump)}</strong> Jump</span>
+                <span><strong className="text-[#f5d076]">{formatBinding(bindings.attack)}</strong> 3-Hit Combo</span>
+                <span><strong className="text-[#f5d076]">{formatBinding(bindings.block)}</strong> Block / Parry</span>
+                <span><strong className="text-[#f5d076]">{formatBinding(bindings.dodge)}</strong> Dodge</span>
+                <span><strong className="text-[#f5d076]">{formatBinding(bindings.restart, true)}</strong> Restart</span>
               </div>
 
               {/* Start Button */}
               <div className="flex items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowTutorial(false);
+                    setShowKeys(true);
+                  }}
+                  className="border border-[#38bdf8]/60 bg-[#101c2a] px-5 py-2.5 font-display text-xs uppercase tracking-[0.2em] text-[#7dd3fc] transition hover:bg-[#17283b]"
+                >
+                  Change Keys
+                </button>
                 <button
                   type="button"
                   onClick={closeTutorial}
@@ -1542,6 +1597,32 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
                   {bellPlayedRef.current ? 'Resume Fight' : 'Begin Duel (Enter)'}
                 </button>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* In-Duel Key Mapping Modal (pauses cleanly!) */}
+        {showKeys && (
+          <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#05070c]/86 p-4 backdrop-blur-[3px] animate-fade-in-slow">
+            <div className="w-full max-w-2xl border border-[#f5d076]/55 bg-[#0c0f18]/98 p-6 shadow-[0_28px_80px_rgba(0,0,0,0.95)]">
+              <div className="mb-4 flex items-center justify-between border-b border-[#253047] pb-3">
+                <div>
+                  <span className="font-display text-[10px] uppercase tracking-[0.34em] text-[#38bdf8]">
+                    Control Settings · Paused
+                  </span>
+                  <h2 className="font-display text-2xl tracking-[0.2em] text-[#f3ede0]">
+                    Remap Controls
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowKeys(false)}
+                  className="border border-[#f5d076]/65 bg-[#f5d076]/15 px-4 py-1.5 font-display text-[10px] uppercase tracking-[0.22em] text-[#f5d076] transition hover:bg-[#f5d076]/25"
+                >
+                  Done
+                </button>
+              </div>
+              <KeyBindingsEditor />
             </div>
           </div>
         )}
@@ -1587,15 +1668,15 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
         )}
       </div>
 
-      {/* Exact Controls Legend */}
+      {/* Dynamic Controls Legend */}
       <div className="flex w-full max-w-[1280px] flex-wrap items-center justify-between gap-2 pt-1.5 font-display text-[10px] uppercase tracking-[0.18em] text-[#a7b2c7]">
         <div className="flex flex-wrap gap-x-5 gap-y-1">
-          <span><strong className="text-[#f5d076]">A</strong> Left</span>
-          <span><strong className="text-[#f5d076]">D</strong> Right</span>
-          <span><strong className="text-[#f5d076]">Space</strong> Jump Sweep</span>
-          <span><strong className="text-[#f5d076]">Left Click</strong> Attack (3-Hit)</span>
-          <span><strong className="text-[#f5d076]">Right Click</strong> Block / Parry</span>
-          <span><strong className="text-[#f5d076]">Left Shift</strong> Dodge</span>
+          <span><strong className="text-[#f5d076]">{formatBinding(bindings.moveLeft)}</strong> Left</span>
+          <span><strong className="text-[#f5d076]">{formatBinding(bindings.moveRight)}</strong> Right</span>
+          <span><strong className="text-[#f5d076]">{formatBinding(bindings.jump)}</strong> Jump Sweep</span>
+          <span><strong className="text-[#f5d076]">{formatBinding(bindings.attack)}</strong> Attack (3-Hit)</span>
+          <span><strong className="text-[#f5d076]">{formatBinding(bindings.block)}</strong> Block / Parry</span>
+          <span><strong className="text-[#f5d076]">{formatBinding(bindings.dodge)}</strong> Dodge</span>
         </div>
         {embedded && onBackToMenu ? (
           <button

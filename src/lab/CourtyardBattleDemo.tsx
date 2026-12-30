@@ -28,10 +28,9 @@ import {
   drawMoltenCrater,
   drawSunOvalShield,
   loadCourtyardSprites,
-  renderExactAllySprite,
-  renderExactAshenKeeper,
-  renderExactDemonSprite,
-  renderRoyalDefender,
+  renderAllyDefender,
+  renderArticulatedAshenKeeper,
+  renderArticulatedDemon,
 } from './courtyardRigs';
 import { TRAINER_POSES, renderTrainerRig } from './trainerRig';
 
@@ -160,9 +159,9 @@ const LEFT_WALL = 86;
 const RIGHT_WALL = 1194;
 const WALL_X = 486;
 
-// The Ashen Keeper stands firmly ON the elevated fortress balcony far behind his demon army!
-const KEEPER_X = 918;
-const KEEPER_Y = 398;
+// The Ashen Keeper stands MASSIVE & towering on the elevated fortress balcony behind his demon army!
+const KEEPER_X = 955;
+const KEEPER_Y = 434;
 
 const PORTRAITS: Record<DialogueSpeaker, string> = {
   trainer: './assets/portraits/trainer.webp',
@@ -238,10 +237,10 @@ const ENCOUNTERS: EncounterDef[] = [
     name: 'Demon Archer',
     subtitle: 'Encounter 3 of 5 · Ranged Vanguard',
     maxHp: 155,
-    speed: 190,
-    mass: 1.1,
-    blockChance: 0.16,
-    dodgeChance: 0.34,
+    speed: 255,
+    mass: 1.05,
+    blockChance: 0.18,
+    dodgeChance: 0.42,
     armorMult: 0.96,
   },
   {
@@ -447,6 +446,7 @@ export const CourtyardBattleDemo: React.FC = () => {
     // ===== METEOR FIREBALL & PERSISTENT MOLTEN CRATER STATE =====
     let fbTimer = 0;
     let fbCastCharge = 0;
+    let fbThrowProg = 0;
     let fbActive = false;
     let fbX = KEEPER_X;
     let fbY = KEEPER_Y - 110;
@@ -709,6 +709,7 @@ export const CourtyardBattleDemo: React.FC = () => {
       timingNorm = 0;
       fbTimer = 0;
       fbCastCharge = 0;
+      fbThrowProg = 0;
       fbActive = false;
       fbX = KEEPER_X - 50;
       fbY = KEEPER_Y - 125;
@@ -1271,39 +1272,42 @@ export const CourtyardBattleDemo: React.FC = () => {
         // ===== SCENE 3: METEOR-LIKE FIREBALL & MOLTEN CRATER =====
         if (phase === 'FIREBALL') {
           fbTimer += dt;
-          if (fbTimer < 1.65) {
-            fbCastCharge = Math.min(1, fbTimer / 1.6);
-            camPanX = -55 * fbCastCharge; // Slight dramatic pan toward The Ashen Keeper
-            if (Math.random() < 0.55) {
-              addSparks(KEEPER_X - 42, KEEPER_Y - 122, 1, '#ff9836', 120, -60);
-              addSmoke(KEEPER_X - 38, KEEPER_Y - 118, 1);
+          if (fbTimer < 1.55) {
+            fbCastCharge = Math.min(1, fbTimer / 1.5);
+            fbThrowProg = 0;
+            camPanX = -58 * fbCastCharge;
+            if (Math.random() < 0.6) {
+              addSparks(KEEPER_X + 75, KEEPER_Y - 275, 2, '#ff9836', 140, -70);
+              addSmoke(KEEPER_X + 70, KEEPER_Y - 270, 1);
             }
           } else if (!fbImpacted) {
+            fbThrowProg = Math.min(1, (fbTimer - 1.55) / 0.25);
             if (!fbActive) {
               fbActive = true;
-              fbX = KEEPER_X - 48;
-              fbY = KEEPER_Y - 128;
+              fbX = KEEPER_X - 45;
+              fbY = KEEPER_Y - 220;
               soundSynth.playBossSlam();
             }
-            const t = Math.min(1, (fbTimer - 1.65) / 0.78);
-            const startX = KEEPER_X - 48;
-            const startY = KEEPER_Y - 128;
+            const t = Math.min(1, (fbTimer - 1.55) / 0.72);
+            const startX = KEEPER_X - 45;
+            const startY = KEEPER_Y - 220;
             const endX = WALL_X + 75;
             const endY = FLOOR_Y - 26;
             const prevX = fbX;
             const prevY = fbY;
             fbX = startX + (endX - startX) * t;
-            fbY = startY + (endY - startY) * t - Math.sin(t * Math.PI) * 95;
+            fbY = startY + (endY - startY) * t - Math.sin(t * Math.PI) * 105;
             fbAngle = Math.atan2(fbY - prevY, fbX - prevX);
-            camPanX = (0.5 - t) * 70; // Camera tracks meteoroid across the battlefield!
+            camPanX = (0.5 - t) * 76;
 
-            addSparks(fbX + 18, fbY, 4, '#ff9a3c', 180, 120);
-            addSmoke(fbX + 26, fbY - 6, 1);
+            addSparks(fbX + 18, fbY, 5, '#ff9a3c', 210, 120);
+            addSmoke(fbX + 26, fbY - 6, 2);
 
             if (t >= 1) {
               fbImpacted = true;
               fbActive = false;
               fbCastCharge = 0;
+              fbThrowProg = 0;
               wallBroken = true;
               wallSoldiersFallen = true;
               crater = { active: true, x: endX, age: 0 };
@@ -1580,11 +1584,15 @@ export const CourtyardBattleDemo: React.FC = () => {
                     ? 138
                     : 96;
 
-                if (enemy.def.type === 'archer' && absDist < 235) {
-                  enemy.vx = -enemy.facing * 165;
+                if (enemy.def.type === 'archer' && absDist < 250) {
+                  enemy.vx = -enemy.facing * 235;
                   enemy.state = 'CHASE';
                 } else if (absDist > desiredDist + 16) {
                   enemy.vx = enemy.facing * enemy.def.speed;
+                  enemy.state = 'CHASE';
+                } else if (enemy.def.type === 'archer') {
+                  // Agile Archer repositions subtly instead of standing frozen!
+                  enemy.vx = Math.sin(elapsed * 3.8) * 110;
                   enemy.state = 'CHASE';
                 } else {
                   enemy.vx *= 0.8;
@@ -1598,10 +1606,10 @@ export const CourtyardBattleDemo: React.FC = () => {
                     const isVolley = enemy.nextArcherVolley;
                     enemy.nextArcherVolley = !enemy.nextArcherVolley;
                     enemy.attackKind = isVolley ? 'VOLLEY' : 'ARROW';
-                    enemy.dur = isVolley ? 1.15 : 0.78;
+                    enemy.dur = isVolley ? 0.82 : 0.48;
                     if (isVolley) {
                       archerWarning = 'WARNING — TRIPLE ARROW VOLLEY';
-                      archerWarningTimer = 1.4;
+                      archerWarningTimer = 1.25;
                     }
                     soundSynth.playBossTelegraph();
                   } else if (enemy.def.type === 'guard' && absDist < 210) {
@@ -1635,9 +1643,9 @@ export const CourtyardBattleDemo: React.FC = () => {
                   const startX = enemy.x + dir * 28;
                   const startY = enemy.y - 96;
                   if (enemy.attackKind === 'VOLLEY') {
-                    // Attack 2: Triple Arrow Volley (straight, slightly up, slightly down!)
-                    [-0.19, 0.0, 0.14].forEach((ang) => {
-                      const spd = 610;
+                    // Attack 2: Fast Triple Arrow Volley (straight, slightly up, slightly down!)
+                    [-0.18, 0.0, 0.13].forEach((ang) => {
+                      const spd = 760;
                       arrows.push({
                         x: startX,
                         y: startY,
@@ -1645,28 +1653,28 @@ export const CourtyardBattleDemo: React.FC = () => {
                         vy: Math.sin(ang) * spd,
                         hit: false,
                         life: 0,
-                        maxLife: 2.2,
+                        maxLife: 2.0,
                         isVolley: true,
                       });
                     });
-                    addSparks(startX, startY, 12, '#ffae42', 180, 0);
+                    addSparks(startX, startY, 14, '#ffae42', 190, 0);
                   } else {
-                    // Attack 1: Direct Single Arrow
+                    // Attack 1: Fast Direct Single Arrow
                     arrows.push({
                       x: startX,
                       y: startY,
-                      vx: dir * 640,
+                      vx: dir * 820,
                       vy: 0,
                       hit: false,
                       life: 0,
-                      maxLife: 2.0,
+                      maxLife: 1.8,
                       isVolley: false,
                     });
                   }
                   soundSynth.playSlash();
                   enemy.state = 'RECOVER';
                   enemy.timer = 0;
-                  enemy.dur = enemy.attackKind === 'VOLLEY' ? 1.25 : 0.88;
+                  enemy.dur = enemy.attackKind === 'VOLLEY' ? 0.72 : 0.44;
                 }
               } else if (enemy.state === 'BLOCK') {
                 enemy.vx *= Math.pow(0.05, dt);
@@ -1884,37 +1892,46 @@ export const CourtyardBattleDemo: React.FC = () => {
       ctx.fillStyle = skyGlow;
       ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-      // ===== EXACT DEMON I — THE ASHEN KEEPER ON ELEVATED FORTRESS BALCONY (NO boss bar!) =====
-      renderExactAshenKeeper({
+      // ===== MASSIVE ARTICULATED DEMON I — THE ASHEN KEEPER ON ELEVATED FORTRESS BALCONY (NO boss bar!) =====
+      renderArticulatedAshenKeeper({
         ctx,
         sprites,
         x: KEEPER_X,
         y: KEEPER_Y,
-        height: 175,
+        scale: 1.16,
         time: elapsed,
         castCharge: fbCastCharge,
+        throwProg: fbThrowProg,
       });
 
-      // Distant grounded demon soldiers standing behind the far archway (real silhouettes, NOT bowling pins!)
-      ctx.save();
-      ctx.globalAlpha = 0.72;
-      const armyShift = phase === 'OUTRO' ? retreatShift : Math.sin(elapsed * 1.8) * 2.5;
-      const farTypes: DemonUnitType[] = ['spearman', 'scout', 'archer', 'guard', 'spearman', 'scout'];
-      farTypes.forEach((ft, i) => {
-        renderExactDemonSprite({
+      // SOLID 100%-OPAQUE demon army standing behind the far courtyard line (depth via scale & position, ZERO ghosting!)
+      const armyShift = phase === 'OUTRO' ? retreatShift : 0;
+      const farUnits: Array<{ type: DemonUnitType; x: number; y: number }> = [
+        { type: 'spearman', x: 840, y: 516 },
+        { type: 'scout', x: 902, y: 526 },
+        { type: 'archer', x: 966, y: 514 },
+        { type: 'guard', x: 1034, y: 528 },
+        { type: 'spearman', x: 1106, y: 516 },
+        { type: 'scout', x: 1168, y: 526 },
+      ];
+      farUnits.forEach((fu, i) => {
+        ctx.save();
+        ctx.translate(fu.x + armyShift, fu.y);
+        ctx.scale(0.84, 0.84);
+        renderArticulatedDemon({
           ctx,
           sprites,
-          type: ft,
-          x: 840 + i * 54 + armyShift,
-          y: 518 + (i % 2) * 8,
+          type: fu.type,
+          x: 0,
+          y: 0,
           facing: -1,
-          pose: 'idle',
+          pose: phase === 'OUTRO' ? 'run' : 'idle',
           poseProg: 0,
-          time: elapsed + i,
-          alpha: 0.56,
+          time: elapsed + i * 0.9,
+          alpha: 1,
         });
+        ctx.restore();
       });
-      ctx.restore();
 
       // Persistent ground blood marks
       for (const bm of bloodMarks) {
@@ -1977,27 +1994,30 @@ export const CourtyardBattleDemo: React.FC = () => {
           time: elapsed,
         });
 
-        // Properly spaced shoulder-to-shoulder defenders featuring EXACT Recruit B, Tether, and Recruit A!
-        renderExactAllySprite({
+        // Properly spaced shoulder-to-shoulder defenders featuring ARTICULATED Recruit B, Tether, and Recruit A!
+        renderAllyDefender({
           ctx,
-          img: sprites.recruitB,
-          x: 256 - stag * 12,
+          sprites,
+          variant: 'recruitB',
+          x: 248 - stag * 12,
           y: FLOOR_Y,
           facing: 1,
-          height: 174,
           time: elapsed,
           stagger: stag,
-          showSpearOverlay: true,
+          spearMode: true,
           spearThrust: spearThrustAnim,
-          showShieldOverlay: true,
           shieldBrace: shieldBraceAnim,
         });
-        renderRoyalDefender({
+        renderAllyDefender({
           ctx,
-          x: 314 - stag * 12,
+          sprites,
+          variant: 'royal',
+          x: 308 - stag * 12,
           y: FLOOR_Y,
+          facing: 1,
           time: elapsed,
           stagger: stag,
+          spearMode: true,
           spearThrust: spearThrustAnim,
           shieldBrace: shieldBraceAnim,
         });
@@ -2017,35 +2037,37 @@ export const CourtyardBattleDemo: React.FC = () => {
         drawFormationSpear(ctx, 386 - stag * 12, FLOOR_Y - 74, -0.02 + stag * 0.16, spearThrustAnim * 54, spearThrustAnim > 0.25);
         drawSunOvalShield(ctx, 392 - stag * 12 + shieldBraceAnim * 6, FLOOR_Y - 64, 0.94, shieldBraceAnim);
 
-        renderExactAllySprite({
+        renderAllyDefender({
           ctx,
-          img: sprites.recruitA,
+          sprites,
+          variant: 'recruitA',
           x: 428 - stag * 12,
           y: FLOOR_Y,
           facing: 1,
-          height: 170,
           time: elapsed,
           stagger: stag,
-          showSpearOverlay: true,
+          spearMode: true,
           spearThrust: spearThrustAnim,
-          showShieldOverlay: true,
           shieldBrace: shieldBraceAnim,
         });
-        renderRoyalDefender({
+        renderAllyDefender({
           ctx,
-          x: 478 - stag * 12,
+          sprites,
+          variant: 'royal',
+          x: 482 - stag * 12,
           y: FLOOR_Y,
+          facing: 1,
           time: elapsed,
           stagger: stag,
+          spearMode: true,
           spearThrust: spearThrustAnim,
           shieldBrace: shieldBraceAnim,
         });
       } else if (phase === 'FIREBALL') {
-        // Post-impact shattered shields & knocked-back defenders!
         drawSunOvalShield(ctx, WALL_X - 60, FLOOR_Y - 12, 0.7, 0, true, -0.4);
         drawSunOvalShield(ctx, WALL_X + 100, FLOOR_Y - 10, 0.65, 0, true, 0.65);
-        renderExactAllySprite({ ctx, img: sprites.recruitB, x: 225, y: FLOOR_Y, facing: 1, height: 170, time: elapsed, tilt: -0.35 });
-        renderExactAllySprite({ ctx, img: sprites.recruitA, x: 320, y: FLOOR_Y, facing: 1, height: 165, time: elapsed, tilt: -0.28 });
+        renderAllyDefender({ ctx, sprites, variant: 'recruitB', x: 225, y: FLOOR_Y, facing: 1, time: elapsed, kneeling: true, showShield: false });
+        renderAllyDefender({ ctx, sprites, variant: 'recruitA', x: 320, y: FLOOR_Y, facing: 1, time: elapsed, kneeling: true, showShield: false });
         renderTrainerRig({ ctx, x: 145, y: FLOOR_Y, facing: 1, pose: TRAINER_POSES.stagger, headImg: tHead, time: elapsed });
         renderCombatRig({ ctx, x: 270, y: FLOOR_Y, facing: 1, pose: POSES.hurt, mode: 'mortal', headImg: pHead, time: elapsed });
       }
@@ -2066,9 +2088,9 @@ export const CourtyardBattleDemo: React.FC = () => {
         ctx.restore();
       }
 
-      // Approaching / collapsing defense wave enemy (EXACT sprite!)
+      // Approaching / collapsing articulated defense wave enemy!
       if (phase === 'DEFENSE' && waveUnit) {
-        renderExactDemonSprite({
+        renderArticulatedDemon({
           ctx,
           sprites,
           type: waveUnit.type,
@@ -2081,7 +2103,7 @@ export const CourtyardBattleDemo: React.FC = () => {
           telegraph: !waveUnit.dead && waveUnit.x < waveUnit.rangeMax + 80 ? 'SLASH' : '',
           flash: waveUnit.flash,
           deathProg: waveUnit.deathProg,
-          alpha: waveUnit.dead ? Math.max(0, 1 - Math.max(0, waveUnit.deadTimer - 0.5) / 0.45) : 1,
+          alpha: 1,
         });
 
         if (!waveUnit.resolved) {
@@ -2110,21 +2132,22 @@ export const CourtyardBattleDemo: React.FC = () => {
         if (phase === 'OUTRO') {
           const rx = Math.min(340, 140 + outroTimer * 85);
           renderTrainerRig({ ctx, x: rx - 160, y: FLOOR_Y, facing: 1, pose: TRAINER_POSES.idle, headImg: tHead, time: elapsed });
-          renderExactAllySprite({ ctx, img: sprites.recruitB, x: rx - 70, y: FLOOR_Y, facing: 1, height: 174, time: elapsed, walk: rx < 340 });
-          renderExactAllySprite({ ctx, img: sprites.recruitA, x: rx + 145, y: FLOOR_Y, facing: -1, height: 170, time: elapsed, walk: rx < 340 });
+          renderAllyDefender({ ctx, sprites, variant: 'recruitB', x: rx - 70, y: FLOOR_Y, facing: 1, time: elapsed, walk: rx < 340, showShield: false });
+          renderAllyDefender({ ctx, sprites, variant: 'recruitA', x: rx + 145, y: FLOOR_Y, facing: -1, time: elapsed, walk: rx < 340, showShield: true });
           renderCombatRig({ ctx, x: Math.max(360, px), y: FLOOR_Y, facing: 1, pose: POSES.idle, mode: 'mortal', headImg: pHead, time: elapsed });
         } else {
           if (assistState.active) {
-            renderExactAllySprite({
+            renderAllyDefender({
               ctx,
-              img: sprites.recruitB,
+              sprites,
+              variant: 'recruitB',
               x: assistState.x,
               y: FLOOR_Y,
               facing: assistState.phase === 'OUT' ? -1 : 1,
-              height: 178,
               time: elapsed,
               walk: assistState.phase !== 'STRIKE',
-              lunge: assistState.phase === 'STRIKE' ? 0.9 : 0,
+              hammerSwing: assistState.phase === 'STRIKE' ? Math.min(1, assistState.timer / 0.35) : 0,
+              showShield: false,
             });
           }
 
@@ -2154,7 +2177,7 @@ export const CourtyardBattleDemo: React.FC = () => {
                 ? 'run'
                 : 'idle';
 
-            renderExactDemonSprite({
+            renderArticulatedDemon({
               ctx,
               sprites,
               type: enemy.def.type,
@@ -2164,7 +2187,7 @@ export const CourtyardBattleDemo: React.FC = () => {
               pose: dPose,
               poseProg: Math.min(1, enemy.timer / Math.max(0.01, enemy.dur)),
               time: elapsed,
-              alpha: enemy.state === 'DEAD' ? Math.max(0, 1 - Math.max(0, enemy.timer - 0.85) / 0.85) : 1,
+              alpha: 1,
               telegraph:
                 enemy.state === 'WINDUP' || enemy.state === 'AIM'
                   ? ((enemy.attackKind === 'VOLLEY' ? 'ARROW' : enemy.attackKind) as '' | 'SLASH' | 'THRUST' | 'ARROW' | 'SLAM')
@@ -2228,7 +2251,7 @@ export const CourtyardBattleDemo: React.FC = () => {
             ctx.restore();
           }
 
-          // Playable Protagonist (Tether)
+          // Playable Protagonist (Tether — always SOLID opaque, subtle glow rim on brief i-frames!)
           renderCombatRig({
             ctx,
             x: px,
@@ -2238,9 +2261,9 @@ export const CourtyardBattleDemo: React.FC = () => {
             mode: 'mortal',
             headImg: pHead,
             time: elapsed,
-            alpha: pInvuln > 0 && Math.sin(elapsed * 40) < 0 ? 0.5 : 1,
+            alpha: 1,
             isBlocking,
-            isParry: pAction === 'PARRY',
+            isParry: pAction === 'PARRY' || (pInvuln > 0 && Math.sin(elapsed * 32) > 0),
             isIframe: pAction === 'DODGE',
           });
 

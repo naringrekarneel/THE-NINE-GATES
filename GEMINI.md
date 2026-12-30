@@ -21,3 +21,4 @@
 ## Git Workflow
 - **Remote:** `https://github.com/naringrekarneel/THE-NINE-GATES.git` (`origin`, branch `main`).
 - **Auto-Push Rule:** After every completed code/asset change (verified with `npm run typecheck` / `npm run build` as appropriate), stage, commit with a concise descriptive message, and push to `origin main` automatically.
+- **`pullthegit` Shorthand:** When the user says `pullthegit`, pull all new resources/updates from `origin main` (`git pull origin main` or `git pull`), note any new or changed files/assets, and report a concise summary. If there are local uncommitted changes or merge conflicts, handle safely and flag them to the user rather than overwriting work.

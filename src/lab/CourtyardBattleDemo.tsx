@@ -28,9 +28,10 @@ import {
   drawMoltenCrater,
   drawSunOvalShield,
   loadCourtyardSprites,
-  renderAllyDefender,
-  renderArticulatedAshenKeeper,
-  renderArticulatedDemon,
+  renderRealisticAllySprite,
+  renderRealisticAshenKeeper,
+  renderRealisticDemonSprite,
+  renderRoyalDefender,
 } from './courtyardRigs';
 import { TRAINER_POSES, renderTrainerRig } from './trainerRig';
 
@@ -432,6 +433,13 @@ export const CourtyardBattleDemo: React.FC = () => {
     let flashAlpha = 0;
     let camPanX = 0;
 
+    // ===== ACTIVE FIELD ALLIES (Recruit A & Recruit B remain ON THE BATTLEFIELD throughout combat!) =====
+    const allyA = { x: 145, vx: 0, lunge: 0, recoil: 0 };
+    const allyB = { x: 102, vx: 0, lunge: 0, recoil: 0 };
+    let enemyRecoil = 0;
+    let enemyRecoilVel = 0;
+    let guardStepCd = 0;
+
     // ===== DEFENSE STATE =====
     let formationHp = 100;
     let waveIdx = 0;
@@ -792,6 +800,12 @@ export const CourtyardBattleDemo: React.FC = () => {
       pInvuln = 0.6;
       isBlocking = false;
       combo = 0;
+      enemyRecoil = 0;
+      enemyRecoilVel = 0;
+      allyA.x = 165;
+      allyA.vx = 0;
+      allyB.x = 108;
+      allyB.vx = 0;
       transitionTimer = 0;
       camPanX = 0;
       arrows.length = 0;
@@ -1139,6 +1153,36 @@ export const CourtyardBattleDemo: React.FC = () => {
       if (hitStop > 0) {
         hitStop -= rawDt;
       } else if (dt > 0) {
+        // Spring-damper hit recoil on enemy & active field allies!
+        const rSpring = -160 * enemyRecoil - 16 * enemyRecoilVel;
+        enemyRecoilVel += rSpring * dt;
+        enemyRecoil += enemyRecoilVel * dt;
+        allyA.lunge = Math.max(0, allyA.lunge - dt * 3.5);
+        allyA.recoil = Math.max(0, allyA.recoil - dt * 3.5);
+        allyB.lunge = Math.max(0, allyB.lunge - dt * 3.5);
+        allyB.recoil = Math.max(0, allyB.recoil - dt * 3.5);
+
+        // Recruit A & Recruit B dynamic flank positioning during COMBAT!
+        if (phase === 'COMBAT') {
+          const desiredA = Math.max(122, Math.min(265, px - 108));
+          const desiredB = Math.max(76, Math.min(205, px - 168));
+          const forceA = enemy && Math.abs(enemy.x - allyA.x) < 120 ? -90 : 0;
+          const forceB = enemy && Math.abs(enemy.x - allyB.x) < 120 ? -90 : 0;
+          allyA.vx += ((desiredA + forceA - allyA.x) * 8.5 - allyA.vx * 5.2) * dt;
+          allyA.x = Math.max(64, Math.min(340, allyA.x + allyA.vx * dt));
+          if (!assistState.active) {
+            allyB.vx += ((desiredB + forceB - allyB.x) * 7.2 - allyB.vx * 5.0) * dt;
+            allyB.x = Math.max(46, Math.min(300, allyB.x + allyB.vx * dt));
+          }
+          // Heavy Demon Guard footstep dust puffs!
+          if (enemy && enemy.def.type === 'guard' && (enemy.state === 'CHASE' || enemy.state === 'ENTER')) {
+            guardStepCd -= dt;
+            if (guardStepCd <= 0) {
+              guardStepCd = 0.42;
+              addSparks(enemy.x, FLOOR_Y, 5, '#b89f82', 90, 220);
+            }
+          }
+        }
         // Particles / debris / shockwaves / cracks / texts
         for (let i = sparks.length - 1; i >= 0; i--) {
           const sp = sparks[i];
@@ -1429,6 +1473,7 @@ export const CourtyardBattleDemo: React.FC = () => {
                       const dmg = Math.max(9, Math.round(baseDmg * enemy.def.armorMult));
                       enemy.hp = Math.max(0, enemy.hp - dmg);
                       enemy.flash = 0.16;
+                      enemyRecoilVel = pFacing * (pAction === 'ATTACK_3' ? 11 : 6.5) / enemy.def.mass;
                       const knock = (pAction === 'ATTACK_3' ? 190 : 105) / enemy.def.mass;
                       enemy.vx = pFacing * knock;
                       combo += 1;
@@ -1892,33 +1937,33 @@ export const CourtyardBattleDemo: React.FC = () => {
       ctx.fillStyle = skyGlow;
       ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-      // ===== MASSIVE ARTICULATED DEMON I — THE ASHEN KEEPER ON ELEVATED FORTRESS BALCONY (NO boss bar!) =====
-      renderArticulatedAshenKeeper({
+      // ===== REAL, MASSIVE ILLUSTRATED DEMON I — THE ASHEN KEEPER ON FORTRESS BALCONY (NO boss bar!) =====
+      renderRealisticAshenKeeper({
         ctx,
         sprites,
         x: KEEPER_X,
         y: KEEPER_Y,
-        scale: 1.16,
+        height: 318,
         time: elapsed,
         castCharge: fbCastCharge,
         throwProg: fbThrowProg,
       });
 
-      // SOLID 100%-OPAQUE demon army standing behind the far courtyard line (depth via scale & position, ZERO ghosting!)
+      // SOLID 100%-OPAQUE illustrated demon army standing behind the far courtyard line (ZERO ghosting!)
       const armyShift = phase === 'OUTRO' ? retreatShift : 0;
       const farUnits: Array<{ type: DemonUnitType; x: number; y: number }> = [
-        { type: 'spearman', x: 840, y: 516 },
+        { type: 'spearman', x: 840, y: 518 },
         { type: 'scout', x: 902, y: 526 },
-        { type: 'archer', x: 966, y: 514 },
+        { type: 'archer', x: 966, y: 516 },
         { type: 'guard', x: 1034, y: 528 },
-        { type: 'spearman', x: 1106, y: 516 },
+        { type: 'spearman', x: 1106, y: 518 },
         { type: 'scout', x: 1168, y: 526 },
       ];
       farUnits.forEach((fu, i) => {
         ctx.save();
         ctx.translate(fu.x + armyShift, fu.y);
         ctx.scale(0.84, 0.84);
-        renderArticulatedDemon({
+        renderRealisticDemonSprite({
           ctx,
           sprites,
           type: fu.type,
@@ -1994,30 +2039,27 @@ export const CourtyardBattleDemo: React.FC = () => {
           time: elapsed,
         });
 
-        // Properly spaced shoulder-to-shoulder defenders featuring ARTICULATED Recruit B, Tether, and Recruit A!
-        renderAllyDefender({
+        // Properly spaced shoulder-to-shoulder defenders featuring REAL illustrated Recruit B, Tether, and Recruit A!
+        renderRealisticAllySprite({
           ctx,
-          sprites,
-          variant: 'recruitB',
+          img: sprites.recruitB,
           x: 248 - stag * 12,
           y: FLOOR_Y,
           facing: 1,
+          height: 176,
           time: elapsed,
           stagger: stag,
-          spearMode: true,
+          showSpearOverlay: true,
           spearThrust: spearThrustAnim,
+          showShieldOverlay: true,
           shieldBrace: shieldBraceAnim,
         });
-        renderAllyDefender({
+        renderRoyalDefender({
           ctx,
-          sprites,
-          variant: 'royal',
           x: 308 - stag * 12,
           y: FLOOR_Y,
-          facing: 1,
           time: elapsed,
           stagger: stag,
-          spearMode: true,
           spearThrust: spearThrustAnim,
           shieldBrace: shieldBraceAnim,
         });
@@ -2037,37 +2079,34 @@ export const CourtyardBattleDemo: React.FC = () => {
         drawFormationSpear(ctx, 386 - stag * 12, FLOOR_Y - 74, -0.02 + stag * 0.16, spearThrustAnim * 54, spearThrustAnim > 0.25);
         drawSunOvalShield(ctx, 392 - stag * 12 + shieldBraceAnim * 6, FLOOR_Y - 64, 0.94, shieldBraceAnim);
 
-        renderAllyDefender({
+        renderRealisticAllySprite({
           ctx,
-          sprites,
-          variant: 'recruitA',
+          img: sprites.recruitA,
           x: 428 - stag * 12,
           y: FLOOR_Y,
           facing: 1,
+          height: 172,
           time: elapsed,
           stagger: stag,
-          spearMode: true,
+          showSpearOverlay: true,
           spearThrust: spearThrustAnim,
+          showShieldOverlay: true,
           shieldBrace: shieldBraceAnim,
         });
-        renderAllyDefender({
+        renderRoyalDefender({
           ctx,
-          sprites,
-          variant: 'royal',
           x: 482 - stag * 12,
           y: FLOOR_Y,
-          facing: 1,
           time: elapsed,
           stagger: stag,
-          spearMode: true,
           spearThrust: spearThrustAnim,
           shieldBrace: shieldBraceAnim,
         });
       } else if (phase === 'FIREBALL') {
         drawSunOvalShield(ctx, WALL_X - 60, FLOOR_Y - 12, 0.7, 0, true, -0.4);
         drawSunOvalShield(ctx, WALL_X + 100, FLOOR_Y - 10, 0.65, 0, true, 0.65);
-        renderAllyDefender({ ctx, sprites, variant: 'recruitB', x: 225, y: FLOOR_Y, facing: 1, time: elapsed, kneeling: true, showShield: false });
-        renderAllyDefender({ ctx, sprites, variant: 'recruitA', x: 320, y: FLOOR_Y, facing: 1, time: elapsed, kneeling: true, showShield: false });
+        renderRealisticAllySprite({ ctx, img: sprites.recruitB, x: 225, y: FLOOR_Y, facing: 1, height: 170, time: elapsed, kneeling: true, stagger: 0.4 });
+        renderRealisticAllySprite({ ctx, img: sprites.recruitA, x: 320, y: FLOOR_Y, facing: 1, height: 165, time: elapsed, kneeling: true, stagger: 0.3 });
         renderTrainerRig({ ctx, x: 145, y: FLOOR_Y, facing: 1, pose: TRAINER_POSES.stagger, headImg: tHead, time: elapsed });
         renderCombatRig({ ctx, x: 270, y: FLOOR_Y, facing: 1, pose: POSES.hurt, mode: 'mortal', headImg: pHead, time: elapsed });
       }
@@ -2088,9 +2127,9 @@ export const CourtyardBattleDemo: React.FC = () => {
         ctx.restore();
       }
 
-      // Approaching / collapsing articulated defense wave enemy!
+      // Approaching / collapsing realistic illustrated defense wave enemy!
       if (phase === 'DEFENSE' && waveUnit) {
-        renderArticulatedDemon({
+        renderRealisticDemonSprite({
           ctx,
           sprites,
           type: waveUnit.type,
@@ -2132,22 +2171,48 @@ export const CourtyardBattleDemo: React.FC = () => {
         if (phase === 'OUTRO') {
           const rx = Math.min(340, 140 + outroTimer * 85);
           renderTrainerRig({ ctx, x: rx - 160, y: FLOOR_Y, facing: 1, pose: TRAINER_POSES.idle, headImg: tHead, time: elapsed });
-          renderAllyDefender({ ctx, sprites, variant: 'recruitB', x: rx - 70, y: FLOOR_Y, facing: 1, time: elapsed, walk: rx < 340, showShield: false });
-          renderAllyDefender({ ctx, sprites, variant: 'recruitA', x: rx + 145, y: FLOOR_Y, facing: -1, time: elapsed, walk: rx < 340, showShield: true });
+          renderRealisticAllySprite({ ctx, img: sprites.recruitB, x: rx - 70, y: FLOOR_Y, facing: 1, height: 178, time: elapsed, walk: rx < 340 });
+          renderRealisticAllySprite({ ctx, img: sprites.recruitA, x: rx + 145, y: FLOOR_Y, facing: -1, height: 172, time: elapsed, walk: rx < 340 });
           renderCombatRig({ ctx, x: Math.max(360, px), y: FLOOR_Y, facing: 1, pose: POSES.idle, mode: 'mortal', headImg: pHead, time: elapsed });
         } else {
-          if (assistState.active) {
-            renderAllyDefender({
+          // RECRUIT A & RECRUIT B ACTIVE RIGHT ON THE BATTLEFIELD THROUGHOUT ALL 5 COMBAT FIGHTS!
+          renderRealisticAllySprite({
+            ctx,
+            img: sprites.recruitA,
+            x: allyA.x,
+            y: FLOOR_Y,
+            facing: 1,
+            height: 172,
+            time: elapsed,
+            walk: Math.abs(allyA.vx) > 25,
+            lunge: allyA.lunge,
+            recoil: allyA.recoil,
+          });
+          if (!assistState.active) {
+            renderRealisticAllySprite({
               ctx,
-              sprites,
-              variant: 'recruitB',
+              img: sprites.recruitB,
+              x: allyB.x,
+              y: FLOOR_Y,
+              facing: 1,
+              height: 178,
+              time: elapsed + 0.6,
+              walk: Math.abs(allyB.vx) > 25,
+              lunge: allyB.lunge,
+              recoil: allyB.recoil,
+            });
+          } else {
+            renderRealisticAllySprite({
+              ctx,
+              img: sprites.recruitB,
               x: assistState.x,
               y: FLOOR_Y,
               facing: assistState.phase === 'OUT' ? -1 : 1,
+              height: 184,
               time: elapsed,
               walk: assistState.phase !== 'STRIKE',
-              hammerSwing: assistState.phase === 'STRIKE' ? Math.min(1, assistState.timer / 0.35) : 0,
-              showShield: false,
+              lunge: assistState.phase === 'STRIKE' ? 1.0 : 0,
+              swingFlash: assistState.phase === 'STRIKE' ? 1 : 0,
             });
           }
 
@@ -2177,7 +2242,7 @@ export const CourtyardBattleDemo: React.FC = () => {
                 ? 'run'
                 : 'idle';
 
-            renderArticulatedDemon({
+            renderRealisticDemonSprite({
               ctx,
               sprites,
               type: enemy.def.type,
@@ -2193,6 +2258,7 @@ export const CourtyardBattleDemo: React.FC = () => {
                   ? ((enemy.attackKind === 'VOLLEY' ? 'ARROW' : enemy.attackKind) as '' | 'SLASH' | 'THRUST' | 'ARROW' | 'SLAM')
                   : '',
               flash: enemy.flash,
+              recoil: enemyRecoil,
               deathProg: enemy.deathProg,
             });
 

@@ -1,11 +1,11 @@
 /**
- * Faithful 2D hand-inked stickman rigs for Chapter 1: The First Courtyard Battle.
- * Strictly matches reference sheets in charactersdesign/:
- * - demon_soldiers.jpg (Scout, Spearman, Archer, Guard)
- * - ashen_keeper.jpg (Demon I — background commander ONLY)
- * - recruit_A.png / recruit_a.webp (terracotta headscarf, slate apron, leather straps)
- * - recruit_B.png / recruit_b.webp (dark bandana, stubble, steel pauldrons, warhammer)
- * - assets/* storyboards (overlapping sun-emblem oval shields & formation spears)
+ * Exact-asset 2D stickman rendering & VFX library for Chapter 1: The First Courtyard Battle.
+ * Renders transparent WEBP cutouts extracted directly from the GitHub character-design sheets:
+ * - ashen_keeper_front.webp / ashen_keeper_combat.webp (charactersdesign/ashen_keeper.jpg)
+ * - recruit_a_sprite.webp (charactersdesign/recruit_A.png)
+ * - recruit_b_sprite.webp (charactersdesign/recruit_B.png)
+ * - demon_scout_sprite.webp, demon_spearman_sprite.webp, demon_archer_sprite.webp, demon_guard_sprite.webp
+ *   (charactersdesign/demon_soldiers.jpg)
  */
 
 export type DemonUnitType = 'scout' | 'spearman' | 'archer' | 'guard' | 'alpha_scout';
@@ -15,82 +15,75 @@ export type DemonPoseKind =
   | 'run'
   | 'windup'
   | 'attack'
+  | 'block'
+  | 'dodge'
   | 'hurt'
   | 'stagger'
   | 'slam_windup'
   | 'slam_active'
-  | 'aim';
+  | 'aim'
+  | 'dead';
 
-function drawStickLimb(
-  ctx: CanvasRenderingContext2D,
-  ax: number,
-  ay: number,
-  bx: number,
-  by: number,
-  cx: number,
-  cy: number,
-  width: number,
-  color = '#0b0b0f',
-  wrapColor?: string
-): void {
-  ctx.save();
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = color;
-  ctx.lineWidth = width;
-  ctx.beginPath();
-  ctx.moveTo(ax, ay);
-  ctx.lineTo(bx, by);
-  ctx.lineTo(cx, cy);
-  ctx.stroke();
-
-  if (wrapColor) {
-    ctx.strokeStyle = wrapColor;
-    ctx.lineWidth = width + 2;
-    ctx.beginPath();
-    ctx.moveTo(bx + (cx - bx) * 0.48, by + (cy - by) * 0.48);
-    ctx.lineTo(bx + (cx - bx) * 0.88, by + (cy - by) * 0.88);
-    ctx.stroke();
-  }
-
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.arc(cx, cy, width * 0.68, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+export interface CourtyardSprites {
+  keeperFront: HTMLImageElement;
+  keeperCombat: HTMLImageElement;
+  recruitA: HTMLImageElement;
+  recruitB: HTMLImageElement;
+  scout: HTMLImageElement;
+  spearman: HTMLImageElement;
+  archer: HTMLImageElement;
+  guard: HTMLImageElement;
 }
 
-/** Large oval wooden sun-emblem shield from the courtyard defense storyboards */
+export function loadCourtyardSprites(): CourtyardSprites {
+  const mk = (src: string) => {
+    const img = new Image();
+    img.src = src;
+    return img;
+  };
+  return {
+    keeperFront: mk('./assets/sprites/ashen_keeper_front.webp'),
+    keeperCombat: mk('./assets/sprites/ashen_keeper_combat.webp'),
+    recruitA: mk('./assets/sprites/recruit_a_sprite.webp'),
+    recruitB: mk('./assets/sprites/recruit_b_sprite.webp'),
+    scout: mk('./assets/sprites/demon_scout_sprite.webp'),
+    spearman: mk('./assets/sprites/demon_spearman_sprite.webp'),
+    archer: mk('./assets/sprites/demon_archer_sprite.webp'),
+    guard: mk('./assets/sprites/demon_guard_sprite.webp'),
+  };
+}
+
+/** Large oval wooden sun-emblem shield for royal defenders & formation wall */
 export function drawSunOvalShield(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   scale = 1,
   brace = 0,
-  damaged = false
+  damaged = false,
+  tilt = 0
 ): void {
   ctx.save();
   ctx.translate(x + brace * 6, y);
+  ctx.rotate(tilt);
   ctx.scale(scale, scale);
 
-  if (brace > 0.4) {
+  if (brace > 0.35) {
     ctx.shadowColor = '#f5d076';
     ctx.shadowBlur = 12 * brace;
   }
 
   const rx = 25;
-  const ry = 48;
+  const ry = 49;
 
-  // Outer wooden rim
-  ctx.fillStyle = damaged ? '#593722' : '#7a4b2b';
-  ctx.strokeStyle = brace > 0.5 ? '#f5d076' : '#1b120c';
+  ctx.fillStyle = damaged ? '#4c2f1c' : '#7a4b2b';
+  ctx.strokeStyle = brace > 0.45 ? '#f5d076' : '#1b120c';
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
-  // Plank grain lines
   ctx.strokeStyle = 'rgba(26,15,9,0.45)';
   ctx.lineWidth = 1.4;
   ctx.beginPath();
@@ -100,14 +93,12 @@ export function drawSunOvalShield(
   ctx.lineTo(10, ry - 6);
   ctx.stroke();
 
-  // Brass/gold border band
   ctx.strokeStyle = '#c49746';
   ctx.lineWidth = 3.2;
   ctx.beginPath();
   ctx.ellipse(0, 0, rx - 4, ry - 5, 0, 0, Math.PI * 2);
   ctx.stroke();
 
-  // Sun-emblem rays
   ctx.fillStyle = '#d9a441';
   ctx.strokeStyle = '#2d1c10';
   ctx.lineWidth = 1.2;
@@ -122,7 +113,6 @@ export function drawSunOvalShield(
     ctx.stroke();
   }
 
-  // Central iron boss
   ctx.fillStyle = '#f5d076';
   ctx.beginPath();
   ctx.ellipse(0, 0, 8, 10, 0, 0, Math.PI * 2);
@@ -133,7 +123,7 @@ export function drawSunOvalShield(
 
   if (damaged) {
     ctx.strokeStyle = '#120b07';
-    ctx.lineWidth = 2.6;
+    ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(-16, -24);
     ctx.lineTo(-2, -4);
@@ -163,27 +153,24 @@ export function drawFormationSpear(
     ctx.shadowBlur = 16;
   }
 
-  // Wooden shaft
   ctx.fillStyle = '#6f4b2e';
   ctx.strokeStyle = '#18100a';
   ctx.lineWidth = 2;
-  ctx.fillRect(-52, -3.5, 134, 7);
-  ctx.strokeRect(-52, -3.5, 134, 7);
+  ctx.fillRect(-38, -3.5, 118, 7);
+  ctx.strokeRect(-38, -3.5, 118, 7);
 
-  // Iron collar
   ctx.fillStyle = '#5c6672';
-  ctx.fillRect(78, -4.5, 10, 9);
+  ctx.fillRect(76, -4.5, 10, 9);
 
-  // Sharp leaf-shaped iron spearhead
-  ctx.fillStyle = glint ? '#fff7d6' : '#cbd5e1';
+  ctx.fillStyle = glint ? '#fff8d6' : '#cbd5e1';
   ctx.strokeStyle = '#141921';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(86, -5);
-  ctx.lineTo(100, -8);
+  ctx.moveTo(84, -5);
+  ctx.lineTo(98, -8);
   ctx.lineTo(126, 0);
-  ctx.lineTo(100, 8);
-  ctx.lineTo(86, 5);
+  ctx.lineTo(98, 8);
+  ctx.lineTo(84, 5);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
@@ -191,490 +178,292 @@ export function drawFormationSpear(
   ctx.restore();
 }
 
-/** Royal Defender / Recruit A / Recruit B stickman fighter */
-export function renderAllySoldier(opts: {
+/** Ordinary helmeted royal soldier (kept visually distinct from exact Recruit A & Recruit B sprites!) */
+export function renderRoyalDefender(opts: {
   ctx: CanvasRenderingContext2D;
   x: number;
   y: number;
-  facing: 1 | -1;
-  variant: 'royal' | 'recruitA' | 'recruitB';
   time: number;
-  stagger?: number; // 0..1 lean backwards
-  walk?: boolean;
-  spearMode?: boolean;
-  spearThrust?: number; // 0..1
-  shieldBrace?: number; // 0..1
-  hammerSwing?: number; // 0..1 for Recruit B assist
-  showShield?: boolean;
-  alpha?: number;
-  headImg?: HTMLImageElement | null;
-  kneeling?: boolean;
+  stagger?: number;
+  spearThrust?: number;
+  shieldBrace?: number;
+  spearAngle?: number;
+  showSpear?: boolean;
 }): void {
   const {
     ctx,
     x,
     y,
-    facing,
-    variant,
     time,
     stagger = 0,
-    walk = false,
-    spearMode = false,
     spearThrust = 0,
     shieldBrace = 0,
-    hammerSwing = 0,
-    showShield = true,
+    spearAngle = -0.02,
+    showSpear = true,
+  } = opts;
+
+  ctx.save();
+  ctx.translate(x, y);
+  const bob = Math.sin(time * 2.5 + x * 0.04) * -1.4;
+  const leanX = -stagger * 14 + spearThrust * 12;
+  const hipY = -50 + bob;
+  const shY = -102 + bob;
+
+  // Back leg
+  ctx.strokeStyle = '#0c0c10';
+  ctx.lineWidth = 7;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(leanX * 0.3, hipY);
+  ctx.lineTo(-14, -24);
+  ctx.lineTo(-22, 0);
+  ctx.stroke();
+
+  // Body armor
+  ctx.fillStyle = '#4f443c';
+  ctx.strokeStyle = '#16110d';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(leanX - 15, shY);
+  ctx.lineTo(leanX + 15, shY);
+  ctx.lineTo(leanX + 18, hipY + 18);
+  ctx.lineTo(leanX - 18, hipY + 18);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Steel chest strip
+  ctx.fillStyle = '#6b7280';
+  ctx.fillRect(leanX - 14, shY + 2, 28, 8);
+  ctx.strokeRect(leanX - 14, shY + 2, 28, 8);
+
+  // Front leg
+  ctx.beginPath();
+  ctx.moveTo(leanX * 0.3, hipY);
+  ctx.lineTo(14, -24);
+  ctx.lineTo(18, 0);
+  ctx.stroke();
+
+  // Helmeted head
+  ctx.save();
+  ctx.translate(leanX + 2, shY - 11);
+  ctx.fillStyle = '#f2ece0';
+  ctx.strokeStyle = '#141111';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.arc(0, -18, 19, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#161414';
+  ctx.beginPath();
+  ctx.arc(5, -19, 2.2, 0, Math.PI * 2);
+  ctx.arc(12, -19, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#161414';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(5, -11);
+  ctx.lineTo(12, -12);
+  ctx.stroke();
+  // Steel dome helm
+  ctx.fillStyle = '#5a6370';
+  ctx.beginPath();
+  ctx.arc(0, -22, 20.5, Math.PI * 0.96, Math.PI * 0.08, false);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#434a54';
+  ctx.fillRect(-22, -23, 44, 5);
+  ctx.strokeRect(-22, -23, 44, 5);
+  ctx.restore();
+
+  if (showSpear) {
+    drawFormationSpear(ctx, leanX + 22, -74 + bob, spearAngle + stagger * 0.16, spearThrust * 52, spearThrust > 0.25);
+  }
+  drawSunOvalShield(ctx, leanX + 20 + shieldBrace * 6, -64 + bob, 0.94, shieldBrace);
+  ctx.restore();
+}
+
+/**
+ * Renders the EXACT extracted Recruit A or Recruit B character-design sprite!
+ * Recruit A faces RIGHT natively; Recruit B faces RIGHT natively.
+ */
+export function renderExactAllySprite(opts: {
+  ctx: CanvasRenderingContext2D;
+  img: HTMLImageElement;
+  x: number;
+  y: number;
+  facing: 1 | -1;
+  height: number;
+  time: number;
+  walk?: boolean;
+  stagger?: number;
+  lunge?: number;
+  tilt?: number;
+  showShieldOverlay?: boolean;
+  shieldBrace?: number;
+  showSpearOverlay?: boolean;
+  spearThrust?: number;
+  alpha?: number;
+}): void {
+  const {
+    ctx,
+    img,
+    x,
+    y,
+    facing,
+    height,
+    time,
+    walk = false,
+    stagger = 0,
+    lunge = 0,
+    tilt = 0,
+    showShieldOverlay = false,
+    shieldBrace = 0,
+    showSpearOverlay = false,
+    spearThrust = 0,
     alpha = 1,
-    headImg = null,
-    kneeling = false,
   } = opts;
 
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.translate(x, y);
+
+  // Ground contact shadow
+  ctx.fillStyle = 'rgba(12, 8, 6, 0.45)';
+  ctx.beginPath();
+  ctx.ellipse(0, 3, height * 0.22, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const bob = walk ? Math.abs(Math.sin(time * 12)) * -7 : Math.sin(time * 2.6 + x * 0.05) * -1.8;
+  const rock = walk ? Math.sin(time * 12) * 0.05 : -stagger * 0.14 + lunge * 0.16 + tilt;
+  ctx.translate(-stagger * 12 + lunge * 16, bob);
+  ctx.rotate(rock);
   ctx.scale(facing, 1);
 
-  const bob = walk ? Math.abs(Math.sin(time * 12)) * -5 : Math.sin(time * 2.5 + x * 0.05) * -1.8;
-  const stride = walk ? Math.sin(time * 12) * 20 : 0;
-  const leanX = -stagger * 18 + (spearThrust * 14);
-  const hipY = kneeling ? -30 : -52 + bob;
-  const shY = kneeling ? -78 : -106 + bob;
-
-  // Back leg
-  drawStickLimb(ctx, leanX * 0.3, hipY, -12 - stride * 0.5, kneeling ? -6 : -26, -20 - stride, 0, 7);
-
-  // Spear behind/through arm when in wall formation
-  if (spearMode) {
-    drawFormationSpear(
-      ctx,
-      20 + leanX,
-      -80 + bob,
-      -0.02 + stagger * 0.25,
-      spearThrust * 58,
-      spearThrust > 0.25
-    );
+  if (img.complete && img.naturalWidth > 0) {
+    const w = (img.naturalWidth / img.naturalHeight) * height;
+    ctx.drawImage(img, -w * 0.48, -height, w, height);
   }
 
-  // Tunic / armor matching character sheets
-  if (variant === 'recruitA') {
-    // Terracotta under-tunic + slate-grey apron + leather shoulder straps
-    ctx.fillStyle = '#a84f40';
-    ctx.strokeStyle = '#181210';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(leanX - 15, shY);
-    ctx.lineTo(leanX + 15, shY);
-    ctx.lineTo(leanX + 18, hipY + 20);
-    ctx.lineTo(leanX - 18, hipY + 20);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = '#8b94a3';
-    ctx.beginPath();
-    ctx.moveTo(leanX - 11, shY + 6);
-    ctx.lineTo(leanX + 11, shY + 6);
-    ctx.lineTo(leanX + 14, hipY + 16);
-    ctx.lineTo(leanX - 14, hipY + 16);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Brown leather shoulder straps
-    ctx.strokeStyle = '#6b4423';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(leanX - 9, shY);
-    ctx.lineTo(leanX - 7, shY + 18);
-    ctx.moveTo(leanX + 9, shY);
-    ctx.lineTo(leanX + 7, shY + 18);
-    ctx.stroke();
-  } else if (variant === 'recruitB') {
-    // Olive-brown padded armor + steel pauldrons
-    ctx.fillStyle = '#6f6246';
-    ctx.strokeStyle = '#181410';
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.moveTo(leanX - 18, shY);
-    ctx.lineTo(leanX + 18, shY);
-    ctx.lineTo(leanX + 20, hipY + 20);
-    ctx.lineTo(leanX - 20, hipY + 20);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Steel shoulder pauldrons
-    ctx.fillStyle = '#737d8c';
-    ctx.beginPath();
-    ctx.ellipse(leanX - 15, shY + 4, 11, 8, -0.35, 0, Math.PI * 2);
-    ctx.ellipse(leanX + 15, shY + 4, 11, 8, 0.35, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-  } else {
-    // Royal defender muted brown-slate armor
-    ctx.fillStyle = '#53473d';
-    ctx.strokeStyle = '#181310';
-    ctx.lineWidth = 2.3;
-    ctx.beginPath();
-    ctx.moveTo(leanX - 15, shY);
-    ctx.lineTo(leanX + 15, shY);
-    ctx.lineTo(leanX + 18, hipY + 20);
-    ctx.lineTo(leanX - 18, hipY + 20);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = '#6a7280';
-    ctx.fillRect(leanX - 15, shY, 30, 8);
-    ctx.strokeRect(leanX - 15, shY, 30, 8);
+  if (showSpearOverlay) {
+    drawFormationSpear(ctx, 26, -74, -0.02 + stagger * 0.16, spearThrust * 56, spearThrust > 0.25);
   }
-
-  // Front leg
-  drawStickLimb(ctx, leanX * 0.3, hipY, 12 + stride * 0.5, kneeling ? -18 : -26, 18 + stride, 0, 7);
-
-  // Head (use portrait cutout if available for Recruit A/B, else clean matching hand-inked head)
-  ctx.save();
-  ctx.translate(leanX + 2, shY - 12);
-  ctx.rotate(-stagger * 0.25);
-
-  if (variant === 'recruitA' && headImg && headImg.complete && headImg.naturalWidth > 0) {
-    const th = 58;
-    const tw = (headImg.naturalWidth / headImg.naturalHeight) * th;
-    ctx.drawImage(headImg, -tw * 0.5, -th * 0.85, tw, th);
-  } else if (variant === 'recruitB' && headImg && headImg.complete && headImg.naturalWidth > 0) {
-    const th = 60;
-    const tw = (headImg.naturalWidth / headImg.naturalHeight) * th;
-    ctx.drawImage(headImg, -tw * 0.5, -th * 0.85, tw, th);
-  } else {
-    // Pale stickman head + Royal helmet / cloth wrap
-    ctx.fillStyle = '#f5f0e6';
-    ctx.strokeStyle = '#121010';
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.arc(0, -19, 20, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Eyes
-    ctx.fillStyle = '#161414';
-    ctx.beginPath();
-    ctx.arc(5, -20, 2.3, 0, Math.PI * 2);
-    ctx.arc(13, -20, 2.3, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#161414';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(2, -25);
-    ctx.lineTo(9, -24);
-    ctx.moveTo(11, -24);
-    ctx.lineTo(16, -25);
-    ctx.moveTo(5, -11);
-    ctx.lineTo(12, -12);
-    ctx.stroke();
-
-    if (variant === 'royal') {
-      // Steel dome helmet with brim
-      ctx.fillStyle = '#5c6470';
-      ctx.strokeStyle = '#14171c';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.arc(0, -24, 21.5, Math.PI * 0.96, Math.PI * 0.08, false);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#484f59';
-      ctx.fillRect(-23, -25, 46, 5);
-      ctx.strokeRect(-23, -25, 46, 5);
-    } else if (variant === 'recruitA') {
-      // Terracotta wrapped headscarf fallback
-      ctx.fillStyle = '#a84b36';
-      ctx.beginPath();
-      ctx.arc(0, -24, 21.5, Math.PI * 0.95, Math.PI * 0.05);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    } else {
-      // Recruit B dark charcoal bandana fallback
-      ctx.fillStyle = '#36322f';
-      ctx.beginPath();
-      ctx.arc(0, -24, 21.5, Math.PI * 0.95, Math.PI * 0.05);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
-  }
-  ctx.restore();
-
-  // Recruit B heavy warhammer during scripted Guard assist!
-  if (variant === 'recruitB' && !spearMode && hammerSwing > 0) {
-    const a = -1.9 + hammerSwing * 2.35;
-    drawStickLimb(ctx, leanX, shY + 6, leanX + 20, shY - 8 + hammerSwing * 24, leanX + 36, shY - 12 + hammerSwing * 38, 7.5);
-    ctx.save();
-    ctx.translate(leanX + 36, shY - 12 + hammerSwing * 38);
-    ctx.rotate(a);
-    ctx.fillStyle = '#6c492a';
-    ctx.strokeStyle = '#18110b';
-    ctx.lineWidth = 2;
-    ctx.fillRect(-16, -4, 92, 8);
-    ctx.strokeRect(-16, -4, 92, 8);
-    ctx.fillStyle = '#758090';
-    ctx.fillRect(62, -18, 24, 36);
-    ctx.strokeRect(62, -18, 24, 36);
-    ctx.restore();
-  } else if (spearMode) {
-    drawStickLimb(ctx, leanX, shY + 6, leanX + 16, shY + 24, leanX + 28 + spearThrust * 20, shY + 26, 6.8);
-  } else {
-    // Simple resting weapon arm
-    drawStickLimb(ctx, leanX, shY + 6, leanX + 18, shY + 28, leanX + 26, shY + 42, 6.8);
-  }
-
-  // Large oval wooden sun-emblem shield on front
-  if (showShield) {
-    drawSunOvalShield(ctx, leanX + 20 + shieldBrace * 6, -66 + bob, 0.96, shieldBrace);
+  if (showShieldOverlay) {
+    drawSunOvalShield(ctx, 24 + shieldBrace * 6, -64, 0.94, shieldBrace);
   }
 
   ctx.restore();
 }
 
 /**
- * Background Demon I — The Ashen Keeper (Strictly distant commander, NO health bar!)
- * Matches charactersdesign/ashen_keeper.jpg:
- * - Broken temple-wheel halo with hanging temple bells
- * - Pale round head, forehead flame sigil, flames bursting off right side
- * - Glowing red eyes, tattered ash-brown/crimson robe, clawed ember right hand
- * - Hanging burning iron lantern in left hand
+ * Renders the EXACT extracted Demon I — The Ashen Keeper (background commander ONLY, NO boss bar!)
+ * Grounded ON the elevated fortress balcony/archway far behind his demon army.
  */
-export function renderAshenKeeper(opts: {
+export function renderExactAshenKeeper(opts: {
   ctx: CanvasRenderingContext2D;
+  sprites: CourtyardSprites;
   x: number;
   y: number;
-  scale?: number;
+  height?: number;
   time: number;
-  castCharge?: number; // 0..1 when gathering fire in Scene 3
+  castCharge?: number; // 0..1 gathering molten meteor energy!
 }): void {
-  const { ctx, x, y, scale = 0.72, time, castCharge = 0 } = opts;
+  const { ctx, sprites, x, y, height = 175, time, castCharge = 0 } = opts;
+  const img = castCharge > 0.04 ? sprites.keeperCombat : sprites.keeperFront;
 
   ctx.save();
   ctx.translate(x, y);
-  ctx.scale(scale, scale);
 
-  const hover = Math.sin(time * 2.1) * 3.5;
-  ctx.translate(0, hover);
-
-  // Subtle ominous dark-ember backdrop aura
-  const auraR = 92 + castCharge * 110;
-  const aura = ctx.createRadialGradient(0, -108, 8, 0, -108, auraR);
-  aura.addColorStop(0, `rgba(255, 118, 42, ${0.34 + castCharge * 0.42})`);
-  aura.addColorStop(0.55, `rgba(170, 32, 18, ${0.22 + castCharge * 0.2})`);
+  // Subtle ominous dark-ember backdrop glow behind him
+  const auraR = 78 + castCharge * 120;
+  const aura = ctx.createRadialGradient(0, -height * 0.56, 8, 0, -height * 0.56, auraR);
+  aura.addColorStop(0, `rgba(255, 118, 36, ${0.28 + castCharge * 0.46})`);
+  aura.addColorStop(0.55, `rgba(170, 32, 18, ${0.18 + castCharge * 0.25})`);
   aura.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = aura;
   ctx.beginPath();
-  ctx.arc(0, -108, auraR, 0, Math.PI * 2);
+  ctx.arc(0, -height * 0.56, auraR, 0, Math.PI * 2);
   ctx.fill();
 
-  // Broken temple-wheel halo behind head
-  ctx.save();
-  ctx.translate(0, -138);
-  ctx.strokeStyle = '#6f513c';
-  ctx.lineWidth = 7;
-  // Left & right wheel arcs (broken gap at top!)
+  // Contact shadow right on the fortress balcony parapet
+  ctx.fillStyle = 'rgba(10, 6, 8, 0.65)';
   ctx.beginPath();
-  ctx.arc(0, 0, 56, 0.22, Math.PI * 0.85);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(0, 0, 56, Math.PI * 1.05, Math.PI * 1.42);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(0, 0, 56, -Math.PI * 0.42, -0.05);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(0, 0, 42, 0, Math.PI * 2);
-  ctx.stroke();
+  ctx.ellipse(0, 2, 34, 7, 0, 0, Math.PI * 2);
+  ctx.fill();
 
-  // Radiating spikes
-  ctx.strokeStyle = '#8b6346';
-  ctx.lineWidth = 4.5;
-  for (let i = 0; i < 8; i++) {
-    const a = (i * Math.PI) / 4 + 0.38;
-    ctx.beginPath();
-    ctx.moveTo(Math.cos(a) * 42, Math.sin(a) * 42);
-    ctx.lineTo(Math.cos(a) * 72, Math.sin(a) * 72);
-    ctx.stroke();
+  const sway = Math.sin(time * 2.1) * 2.5;
+  ctx.translate(0, sway);
+
+  if (img.complete && img.naturalWidth > 0) {
+    const w = (img.naturalWidth / img.naturalHeight) * height;
+    ctx.drawImage(img, -w * 0.5, -height, w, height);
   }
 
-  // Hanging temple bells swinging slightly on both sides
-  [-54, 54].forEach((bx, i) => {
-    const swing = Math.sin(time * 2.6 + i * 2) * 0.14;
+  // Flickering warm lantern glow around his hanging lantern
+  const lanX = -32;
+  const lanY = -height * 0.26;
+  const lanG = ctx.createRadialGradient(lanX, lanY, 2, lanX, lanY, 28 + Math.sin(time * 11) * 5);
+  lanG.addColorStop(0, 'rgba(255, 224, 130, 0.72)');
+  lanG.addColorStop(1, 'rgba(255, 92, 24, 0)');
+  ctx.fillStyle = lanG;
+  ctx.beginPath();
+  ctx.arc(lanX, lanY, 34, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Gathering molten meteor orb above his raised clawed hand during Scene 3!
+  if (castCharge > 0.04) {
+    const ox = -height * 0.32;
+    const oy = -height * 0.74;
+    const r = 10 + castCharge * 44;
     ctx.save();
-    ctx.translate(bx, 18);
-    ctx.rotate(swing);
-    ctx.strokeStyle = '#473429';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(0, 22);
-    ctx.stroke();
-    ctx.fillStyle = '#9a7148';
-    ctx.beginPath();
-    ctx.moveTo(-8, 40);
-    ctx.quadraticCurveTo(-8, 22, 0, 22);
-    ctx.quadraticCurveTo(8, 22, 8, 40);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-  });
-  ctx.restore();
-
-  // Tattered ash-brown & crimson robe body
-  const sway = Math.sin(time * 3.1) * 7;
-  ctx.fillStyle = '#2d2222';
-  ctx.strokeStyle = '#0e090a';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(-24, -108);
-  ctx.lineTo(24, -108);
-  ctx.lineTo(38 + sway * 0.6, -24);
-  ctx.lineTo(18, -34);
-  ctx.lineTo(10, -4);
-  ctx.lineTo(-4, -28);
-  ctx.lineTo(-18, -8);
-  ctx.lineTo(-34 + sway * 0.5, -30);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  // Crimson center cloth sash with glowing ember diamond sigil
-  ctx.fillStyle = '#8e2d24';
-  ctx.beginPath();
-  ctx.moveTo(-10, -96);
-  ctx.lineTo(10, -96);
-  ctx.lineTo(14, -24);
-  ctx.lineTo(0, -10);
-  ctx.lineTo(-14, -24);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = '#ff9a3c';
-  ctx.beginPath();
-  ctx.moveTo(0, -58);
-  ctx.lineTo(6, -46);
-  ctx.lineTo(0, -34);
-  ctx.lineTo(-6, -46);
-  ctx.closePath();
-  ctx.fill();
-
-  // Left arm holding hanging burning iron lantern
-  const lanSwing = Math.sin(time * 2.8) * 6;
-  drawStickLimb(ctx, -18, -104, -46, -86, -54, -64, 7, '#0d090a');
-  ctx.save();
-  ctx.translate(-54 + lanSwing, -62);
-  ctx.strokeStyle = '#1f1612';
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.moveTo(-lanSwing, -2);
-  ctx.lineTo(0, 20);
-  ctx.stroke();
-  ctx.shadowColor = '#ff7b39';
-  ctx.shadowBlur = 24;
-  ctx.fillStyle = '#ffb84d';
-  ctx.fillRect(-10, 20, 20, 26);
-  ctx.fillStyle = '#fff5c8';
-  ctx.beginPath();
-  ctx.arc(0, 34, 6.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#241812';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(-11, 20, 22, 26);
-  ctx.restore();
-
-  // Clawed ember-red right hand (raises high to summon the massive fireball in Scene 3!)
-  const raiseY = -castCharge * 86;
-  drawStickLimb(ctx, 18, -104, 48, -96 + raiseY * 0.65, 58, -76 + raiseY, 7, '#3d1512', '#d94828');
-  ctx.save();
-  ctx.translate(58, -76 + raiseY);
-  if (castCharge > 0.05) {
-    ctx.shadowColor = '#ff5a26';
-    ctx.shadowBlur = 32;
-    const orbR = 10 + castCharge * 38;
-    const og = ctx.createRadialGradient(0, -14, 3, 0, -14, orbR);
-    og.addColorStop(0, '#fff9d6');
-    og.addColorStop(0.45, '#ff9836');
-    og.addColorStop(1, 'rgba(220,38,18,0)');
+    ctx.shadowColor = '#ff5a24';
+    ctx.shadowBlur = 42;
+    const og = ctx.createRadialGradient(ox, oy, 3, ox, oy, r);
+    og.addColorStop(0, '#fffce0');
+    og.addColorStop(0.32, '#ffb838');
+    og.addColorStop(0.68, '#ff481a');
+    og.addColorStop(1, 'rgba(140, 18, 8, 0)');
     ctx.fillStyle = og;
     ctx.beginPath();
-    ctx.arc(0, -14, orbR, 0, Math.PI * 2);
+    ctx.arc(ox, oy, r, 0, Math.PI * 2);
     ctx.fill();
+
+    // Swirling molten energy arcs around gathering orb
+    ctx.strokeStyle = `rgba(255, 232, 160, ${0.4 + castCharge * 0.55})`;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.arc(ox, oy, r * 0.78, time * 7, time * 7 + Math.PI * 1.1);
+    ctx.stroke();
+    ctx.restore();
   }
-  ctx.restore();
-
-  // Head with glowing forehead flame sigil & side head flame burst
-  ctx.save();
-  ctx.translate(0, -134);
-  // Flame burst from upper-right side of skull
-  const fl = Math.sin(time * 14) * 5;
-  ctx.fillStyle = '#ff6a26';
-  ctx.beginPath();
-  ctx.moveTo(8, -18);
-  ctx.quadraticCurveTo(32, -46 + fl, 18, -68 + fl * 0.6);
-  ctx.quadraticCurveTo(4, -44, -2, -26);
-  ctx.closePath();
-  ctx.fill();
-  ctx.fillStyle = '#ffe082';
-  ctx.beginPath();
-  ctx.moveTo(8, -18);
-  ctx.quadraticCurveTo(22, -38 + fl, 14, -52);
-  ctx.quadraticCurveTo(6, -36, 2, -22);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.fillStyle = '#ebe1d3';
-  ctx.strokeStyle = '#120c0c';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.arc(0, 0, 27, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  // Red forehead flame sigil
-  ctx.fillStyle = '#ff4b2b';
-  ctx.beginPath();
-  ctx.moveTo(0, -21);
-  ctx.lineTo(5, -10);
-  ctx.lineTo(0, -5);
-  ctx.lineTo(-5, -10);
-  ctx.closePath();
-  ctx.fill();
-
-  // Glowing red eyes
-  ctx.fillStyle = '#ff3824';
-  ctx.shadowColor = '#ff3824';
-  ctx.shadowBlur = 12;
-  ctx.beginPath();
-  ctx.ellipse(-9, 3, 6.5, 4, 0.25, 0, Math.PI * 2);
-  ctx.ellipse(9, 3, 6.5, 4, -0.25, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
 
   ctx.restore();
 }
 
-/** Draw all 4 Demon Soldier units faithfully matching charactersdesign/demon_soldiers.jpg */
-export function renderDemonUnit(opts: {
+/**
+ * Renders the EXACT extracted Demon Soldier sprite (Scout, Spearman, Archer, Guard, Alpha Scout)
+ * with dynamic physics poses: windup lean, attack lunge, block guard glow, dodge crouch, stagger recoil,
+ * realistic collapse/death pivot right where struck (never sliding off screen!).
+ */
+export function renderExactDemonSprite(opts: {
   ctx: CanvasRenderingContext2D;
+  sprites: CourtyardSprites;
   type: DemonUnitType;
   x: number;
   y: number;
   facing: 1 | -1;
   pose: DemonPoseKind;
-  poseProg: number; // 0..1
+  poseProg: number;
   time: number;
   alpha?: number;
   telegraph?: '' | 'SLASH' | 'THRUST' | 'ARROW' | 'SLAM';
   flash?: number;
+  deathProg?: number; // 0..1 collapse onto floor right where struck!
 }): void {
   const {
     ctx,
+    sprites,
     type,
     x,
     y,
@@ -685,30 +474,85 @@ export function renderDemonUnit(opts: {
     alpha = 1,
     telegraph = '',
     flash = 0,
+    deathProg = 0,
   } = opts;
+
+  const img =
+    type === 'spearman'
+      ? sprites.spearman
+      : type === 'archer'
+      ? sprites.archer
+      : type === 'guard'
+      ? sprites.guard
+      : sprites.scout;
+
+  // Authentic distinct heights matching unit mass & reference proportions!
+  const baseH =
+    type === 'guard'
+      ? 228
+      : type === 'spearman'
+      ? 190
+      : type === 'archer'
+      ? 176
+      : type === 'alpha_scout'
+      ? 172
+      : 158;
+
+  // Note: extracted demon sprites naturally face RIGHT (+X) except spearman holds shield on right.
+  // Flipping by `facing` aims them directly at Tether!
+  const spriteFace = type === 'spearman' ? -facing : facing;
 
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.translate(x, y);
 
-  const unitScale = type === 'guard' ? 1.24 : type === 'alpha_scout' ? 1.06 : 1.0;
-  ctx.scale(facing * unitScale, unitScale);
+  // Contact shadow
+  const shadowW = baseH * (pose === 'dead' ? 0.42 : 0.25);
+  ctx.fillStyle = 'rgba(10, 6, 6, 0.5)';
+  ctx.beginPath();
+  ctx.ellipse(0, 3, shadowW, 9, 0, 0, Math.PI * 2);
+  ctx.fill();
 
-  const bob =
-    pose === 'run'
-      ? Math.abs(Math.sin(time * 15)) * -6
-      : Math.sin(time * 3.2 + x * 0.03) * -2;
-  const stride = pose === 'run' ? Math.sin(time * 15) * 24 : 0;
-  const lean =
-    pose === 'windup' || pose === 'slam_windup'
-      ? -12
-      : pose === 'attack' || pose === 'slam_active'
-      ? 22
-      : pose === 'hurt' || pose === 'stagger'
-      ? -22
-      : 0;
-  const hipY = -50 + bob + (pose === 'slam_active' ? 12 : 0);
-  const shY = -104 + bob + (pose === 'slam_active' ? 16 : 0);
+  let dy = 0;
+  let rot = 0;
+  let sx = 1;
+  let sy = 1;
+
+  if (pose === 'run') {
+    dy = Math.abs(Math.sin(time * 15)) * -7;
+    rot = Math.sin(time * 15) * 0.05 + 0.08 * facing;
+  } else if (pose === 'windup' || pose === 'slam_windup') {
+    rot = -0.18 * facing;
+    sy = 1.07;
+    sx = 0.94;
+  } else if (pose === 'attack' || pose === 'slam_active') {
+    rot = (pose === 'slam_active' ? 0.28 : 0.2) * facing;
+    sx = 1.1;
+    sy = pose === 'slam_active' ? 0.88 : 0.95;
+  } else if (pose === 'block') {
+    rot = -0.06 * facing;
+    sx = 0.94;
+    sy = 0.94;
+  } else if (pose === 'dodge') {
+    dy = -16 * Math.sin(poseProg * Math.PI);
+    rot = -0.35 * facing;
+    sy = 0.86;
+  } else if (pose === 'hurt' || pose === 'stagger') {
+    rot = -0.24 * facing;
+    sy = 0.92;
+  } else if (pose === 'dead') {
+    // Collapse onto ground right at impact spot (heavier units fall with a slight delay then thud!)
+    const ease = 1 - Math.pow(1 - Math.min(1, deathProg), 2);
+    rot = ease * 1.46 * -facing;
+    dy = ease * -14;
+    sy = 1 - ease * 0.14;
+  } else {
+    dy = Math.sin(time * 2.8 + x * 0.04) * -2;
+  }
+
+  ctx.translate(0, dy);
+  ctx.rotate(rot);
+  ctx.scale(spriteFace * sx, sy);
 
   if (telegraph) {
     ctx.shadowColor =
@@ -717,569 +561,242 @@ export function renderDemonUnit(opts: {
         : telegraph === 'SLAM'
         ? '#ff3b24'
         : '#ff7b39';
-    ctx.shadowBlur = 18;
+    ctx.shadowBlur = 20;
   }
   if (flash > 0) {
-    ctx.shadowColor = '#fff4c2';
-    ctx.shadowBlur = 24;
+    ctx.shadowColor = '#fff6cc';
+    ctx.shadowBlur = 26;
   }
 
-  // ===== 01. DEMON SCOUT / ALPHA SCOUT =====
-  if (type === 'scout' || type === 'alpha_scout') {
-    const isAlpha = type === 'alpha_scout';
-    // Whip tail with spade tip
-    ctx.strokeStyle = '#121010';
-    ctx.lineWidth = 4.2;
-    ctx.beginPath();
-    ctx.moveTo(-8 + lean * 0.4, hipY + 2);
-    ctx.quadraticCurveTo(
-      -42,
-      hipY - 10 + Math.sin(time * 9) * 14,
-      -52,
-      hipY - 38 + Math.cos(time * 7) * 10
-    );
-    ctx.stroke();
-    ctx.fillStyle = '#121010';
-    ctx.beginPath();
-    ctx.moveTo(-52, hipY - 38 + Math.cos(time * 7) * 10);
-    ctx.lineTo(-62, hipY - 46 + Math.cos(time * 7) * 10);
-    ctx.lineTo(-48, hipY - 50 + Math.cos(time * 7) * 10);
-    ctx.closePath();
-    ctx.fill();
-
-    // Thin black stick legs
-    drawStickLimb(ctx, lean * 0.4, hipY, -14 - stride * 0.5, -24, -22 - stride, 0, 5.5);
-    drawStickLimb(ctx, lean * 0.4, hipY, 14 + stride * 0.5, -24, 20 + stride, 0, 5.5);
-
-    // Pale ribcage torso
-    ctx.fillStyle = '#e7e0d6';
-    ctx.strokeStyle = '#151212';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(lean - 11, shY + 6);
-    ctx.lineTo(lean + 11, shY + 6);
-    ctx.lineTo(lean * 0.5 + 8, hipY);
-    ctx.lineTo(lean * 0.5 - 8, hipY);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    // Ribs
-    ctx.strokeStyle = '#3b332d';
-    ctx.lineWidth = 1.6;
-    for (let r = 0; r < 3; r++) {
-      ctx.beginPath();
-      ctx.moveTo(lean - 8, shY + 18 + r * 9);
-      ctx.lineTo(lean + 8, shY + 18 + r * 9);
-      ctx.stroke();
-    }
-
-    // Ragged brown loincloth
-    ctx.fillStyle = isAlpha ? '#7a261f' : '#6c4f37';
-    ctx.strokeStyle = '#18120c';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(lean * 0.4 - 14, hipY - 2);
-    ctx.lineTo(lean * 0.4 + 14, hipY - 2);
-    ctx.lineTo(lean * 0.4 + 18, hipY + 18);
-    ctx.lineTo(lean * 0.4 + 4, hipY + 12);
-    ctx.lineTo(lean * 0.4 - 8, hipY + 22);
-    ctx.lineTo(lean * 0.4 - 16, hipY + 14);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Skull shoulder pauldron
-    ctx.fillStyle = '#dcd4c6';
-    ctx.beginPath();
-    ctx.arc(lean - 10, shY + 6, 9.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Optional alpha crimson neck rag
-    if (isAlpha) {
-      ctx.fillStyle = '#b91c1c';
-      ctx.beginPath();
-      ctx.moveTo(lean - 12, shY + 4);
-      ctx.lineTo(lean + 12, shY + 4);
-      ctx.lineTo(lean - 28 - Math.sin(time * 12) * 8, shY + 14);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    // Pale horned skull head
-    ctx.save();
-    ctx.translate(lean + 2, shY - 10);
-    // Two small curved horns
-    ctx.fillStyle = '#5c4b3c';
-    ctx.strokeStyle = '#16110e';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-14, -28);
-    ctx.quadraticCurveTo(-24, -44, -12, -52);
-    ctx.quadraticCurveTo(-8, -38, -6, -32);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(14, -28);
-    ctx.quadraticCurveTo(24, -44, 12, -52);
-    ctx.quadraticCurveTo(8, -38, 6, -32);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = '#f2ede4';
-    ctx.beginPath();
-    ctx.arc(0, -18, 22, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Glowing slanted red eyes
-    ctx.fillStyle = isAlpha ? '#ff5a26' : '#dc2626';
-    ctx.beginPath();
-    ctx.ellipse(-5, -18, 5, 3.6, 0.3, 0, Math.PI * 2);
-    ctx.ellipse(9, -18, 5.5, 3.8, -0.3, 0, Math.PI * 2);
-    ctx.fill();
-    // Jagged grin
-    ctx.strokeStyle = '#141010';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-6, -8);
-    ctx.lineTo(-1, -5);
-    ctx.lineTo(4, -8);
-    ctx.lineTo(9, -5);
-    ctx.lineTo(13, -8);
-    ctx.stroke();
-    ctx.restore();
-
-    // Twin jagged bone daggers
-    const slashAng = pose === 'windup' ? -2.0 : pose === 'attack' ? 0.35 : 0.72;
-    const armX = pose === 'attack' ? 38 : pose === 'windup' ? -18 : 20;
-    const armY = pose === 'attack' ? -84 : pose === 'windup' ? -120 : -76;
-    drawStickLimb(ctx, lean, shY + 6, lean + armX * 0.5, armY - 6, lean + armX, armY, 5.5, '#0b0b0f', '#705842');
-    ctx.save();
-    ctx.translate(lean + armX, armY);
-    ctx.rotate(slashAng);
-    ctx.fillStyle = '#cbd5e1';
-    ctx.strokeStyle = '#121212';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(0, -3.5);
-    ctx.lineTo(30, -5);
-    ctx.lineTo(42, 0);
-    ctx.lineTo(28, 5);
-    ctx.lineTo(18, 2);
-    ctx.lineTo(0, 3.5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-
-    ctx.restore();
-    return;
+  if (img.complete && img.naturalWidth > 0) {
+    const w = (img.naturalWidth / img.naturalHeight) * baseH;
+    ctx.drawImage(img, -w * 0.5, -baseH, w, baseH);
   }
 
-  // ===== 02. DEMON SPEARMAN =====
-  if (type === 'spearman') {
-    // Fur boots on black stick legs
-    drawStickLimb(ctx, lean * 0.4, hipY, -14 - stride * 0.4, -26, -22 - stride, 0, 6.2, '#0b0b0f', '#7c5d41');
-    drawStickLimb(ctx, lean * 0.4, hipY, 14 + stride * 0.4, -26, 22 + stride, 0, 6.2, '#0b0b0f', '#7c5d41');
-
-    // Bronze/rusted iron chestplate
-    ctx.fillStyle = '#6c4d3e';
-    ctx.strokeStyle = '#17110d';
-    ctx.lineWidth = 2.4;
+  // Alpha Scout subtle fiery aura rim to distinguish from regular Scout while keeping EXACT Scout sprite!
+  if (type === 'alpha_scout' && pose !== 'dead') {
+    ctx.globalCompositeOperation = 'lighter';
+    const ag = ctx.createRadialGradient(0, -baseH * 0.65, 10, 0, -baseH * 0.65, baseH * 0.45);
+    ag.addColorStop(0, 'rgba(255, 86, 36, 0.25)');
+    ag.addColorStop(1, 'rgba(255, 50, 10, 0)');
+    ctx.fillStyle = ag;
     ctx.beginPath();
-    ctx.moveTo(lean - 16, shY + 2);
-    ctx.lineTo(lean + 16, shY + 2);
-    ctx.lineTo(lean * 0.5 + 14, hipY);
-    ctx.lineTo(lean * 0.5 - 14, hipY);
-    ctx.closePath();
+    ctx.arc(0, -baseH * 0.65, baseH * 0.45, 0, Math.PI * 2);
     ctx.fill();
-    ctx.stroke();
-
-    // Crimson waist cloth & tattered loincloth
-    ctx.fillStyle = '#8b2f24';
-    ctx.fillRect(lean * 0.4 - 16, hipY - 5, 32, 11);
-    ctx.strokeRect(lean * 0.4 - 16, hipY - 5, 32, 11);
-    ctx.fillStyle = '#3f3530';
-    ctx.beginPath();
-    ctx.moveTo(lean * 0.4 - 14, hipY + 5);
-    ctx.lineTo(lean * 0.4 + 14, hipY + 5);
-    ctx.lineTo(lean * 0.4 + 18, hipY + 26);
-    ctx.lineTo(lean * 0.4, hipY + 18);
-    ctx.lineTo(lean * 0.4 - 18, hipY + 26);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Horned Viking helmet head
-    ctx.save();
-    ctx.translate(lean + 2, shY - 12);
-    ctx.fillStyle = '#5c4b3c';
-    ctx.strokeStyle = '#15100c';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-18, -28);
-    ctx.quadraticCurveTo(-28, -46, -16, -54);
-    ctx.quadraticCurveTo(-12, -38, -8, -32);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(18, -28);
-    ctx.quadraticCurveTo(28, -46, 16, -54);
-    ctx.quadraticCurveTo(12, -38, 8, -32);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = '#f0ebe2';
-    ctx.beginPath();
-    ctx.arc(0, -18, 21, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Iron helmet dome + noseguard
-    ctx.fillStyle = '#68717d';
-    ctx.beginPath();
-    ctx.arc(0, -21, 22, Math.PI, 0, false);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillRect(-3, -22, 6, 15);
-    ctx.strokeRect(-3, -22, 6, 15);
-
-    ctx.fillStyle = '#dc2626';
-    ctx.beginPath();
-    ctx.ellipse(-9, -15, 4.5, 3, 0.2, 0, Math.PI * 2);
-    ctx.ellipse(9, -15, 4.5, 3, -0.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // Long iron-tipped spear
-    const spOff = pose === 'windup' ? -34 : pose === 'attack' ? 42 : 0;
-    const spAng = pose === 'windup' ? -0.1 : pose === 'attack' ? 0.02 : 0.08;
-    drawStickLimb(ctx, lean, shY + 6, lean + 14, shY + 26, lean + 26 + spOff * 0.4, shY + 26, 6);
-    drawFormationSpear(ctx, lean + 24, shY + 26, spAng, spOff, telegraph === 'THRUST');
-
-    // Round studded wooden shield on front
-    ctx.save();
-    ctx.translate(lean + 12, shY + 34);
-    ctx.fillStyle = '#6b472b';
-    ctx.strokeStyle = '#1d140c';
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 17, 26, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#9aa3af';
-    ctx.beginPath();
-    ctx.ellipse(2, 0, 5, 7, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    ctx.restore();
-    return;
   }
 
-  // ===== 03. DEMON ARCHER =====
-  if (type === 'archer') {
-    // Flaming feet glow
-    const fl = Math.sin(time * 18) * 4;
-    ctx.fillStyle = 'rgba(255, 118, 42, 0.72)';
-    ctx.beginPath();
-    ctx.ellipse(-18 - stride * 0.5, -2, 10, 8 + fl * 0.4, 0, 0, Math.PI * 2);
-    ctx.ellipse(18 + stride * 0.5, -2, 10, 8 - fl * 0.4, 0, 0, Math.PI * 2);
-    ctx.fill();
+  ctx.restore();
 
-    drawStickLimb(ctx, lean * 0.4, hipY, -12 - stride * 0.4, -24, -18 - stride, 0, 5.5);
-    drawStickLimb(ctx, lean * 0.4, hipY, 12 + stride * 0.4, -24, 18 + stride, 0, 5.5);
-
-    // Quiver with flaming arrow fletching
+  // Enemy active Block shield/parry spark ring
+  if (pose === 'block') {
     ctx.save();
-    ctx.translate(lean - 18, shY + 6);
-    ctx.rotate(-0.42);
-    ctx.fillStyle = '#4a3222';
-    ctx.strokeStyle = '#16100c';
-    ctx.lineWidth = 2;
-    ctx.fillRect(-6, -24, 12, 34);
-    ctx.strokeRect(-6, -24, 12, 34);
-    ctx.fillStyle = '#ff9a3c';
+    ctx.strokeStyle = '#93c5fd';
+    ctx.lineWidth = 4;
+    ctx.shadowColor = '#60a5fa';
+    ctx.shadowBlur = 16;
     ctx.beginPath();
-    ctx.arc(-2, -28, 6, 0, Math.PI * 2);
-    ctx.arc(4, -30, 5, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.arc(x + facing * 36, y - baseH * 0.5, 36, -1.0, 1.0);
+    ctx.stroke();
     ctx.restore();
-
-    // Tattered dark charcoal cloak
-    const cloakSway = Math.sin(time * 4.5) * 8;
-    ctx.fillStyle = '#25262b';
-    ctx.strokeStyle = '#0e0f12';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(lean - 16, shY);
-    ctx.lineTo(lean + 15, shY);
-    ctx.lineTo(lean + 16, hipY + 18);
-    ctx.lineTo(lean - 4, hipY + 12);
-    ctx.lineTo(lean - 28 - cloakSway, hipY + 26);
-    ctx.lineTo(lean - 22, shY + 26);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Hooded head + two blazing ember horns poking through!
-    ctx.save();
-    ctx.translate(lean + 2, shY - 12);
-    // Glowing orange horns
-    ctx.fillStyle = '#ff6a26';
-    ctx.strokeStyle = '#5c1810';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(-12, -30);
-    ctx.quadraticCurveTo(-20, -48, -10, -56);
-    ctx.quadraticCurveTo(-6, -40, -5, -32);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(12, -30);
-    ctx.quadraticCurveTo(20, -48, 10, -56);
-    ctx.quadraticCurveTo(6, -40, 5, -32);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Dark hood
-    ctx.fillStyle = '#29282d';
-    ctx.strokeStyle = '#111014';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.arc(0, -18, 24, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Pale face inside hood
-    ctx.fillStyle = '#e7e0d6';
-    ctx.beginPath();
-    ctx.arc(4, -17, 15, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Glowing golden-orange eyes
-    ctx.fillStyle = '#ffb84d';
-    ctx.shadowColor = '#ff7b39';
-    ctx.shadowBlur = 12;
-    ctx.beginPath();
-    ctx.ellipse(0, -18, 4.5, 3, 0.25, 0, Math.PI * 2);
-    ctx.ellipse(11, -18, 4.5, 3, -0.25, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // Curved bone bow + flaming arrow when aiming
-    const bowAng = pose === 'aim' ? -0.35 + Math.sin(poseProg * Math.PI) * -0.18 : 0.15;
-    drawStickLimb(ctx, lean, shY + 6, lean + 18, shY + 18, lean + 34, shY + 14, 5.5);
-    ctx.save();
-    ctx.translate(lean + 34, shY + 14);
-    ctx.rotate(bowAng);
-    ctx.strokeStyle = '#d4c3aa';
-    ctx.lineWidth = 4.5;
-    ctx.beginPath();
-    ctx.arc(-8, 0, 34, -1.1, 1.1);
-    ctx.stroke();
-    ctx.strokeStyle = '#e2e8f0';
-    ctx.lineWidth = 1.4;
-    const pull = pose === 'aim' ? 12 + poseProg * 10 : 0;
-    ctx.beginPath();
-    ctx.moveTo(8, -30);
-    ctx.lineTo(8 - pull, 0);
-    ctx.lineTo(8, 30);
-    ctx.stroke();
-
-    if (pose === 'aim') {
-      ctx.shadowColor = '#ff7b39';
-      ctx.shadowBlur = 18;
-      ctx.strokeStyle = '#ffd275';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(8 - pull, 0);
-      ctx.lineTo(52, 0);
-      ctx.stroke();
-      ctx.fillStyle = '#fff5c8';
-      ctx.beginPath();
-      ctx.moveTo(46, -5);
-      ctx.lineTo(62, 0);
-      ctx.lineTo(46, 5);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.restore();
-
-    ctx.restore();
-    return;
   }
 
-  // ===== 04. DEMON GUARD (Heavy Brute with Flaming Spiked Mace) =====
-  drawStickLimb(ctx, lean * 0.4, hipY, -16 - stride * 0.4, -26, -24 - stride, 0, 8.2);
-  drawStickLimb(ctx, lean * 0.4, hipY, 16 + stride * 0.4, -26, 24 + stride, 0, 8.2);
+  // Subtle hit flash tint
+  if (flash > 0) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const fg = ctx.createRadialGradient(x, y - baseH * 0.55, 6, x, y - baseH * 0.55, baseH * 0.42);
+    fg.addColorStop(0, `rgba(255, 245, 210, ${Math.min(0.65, flash * 4)})`);
+    fg.addColorStop(1, 'rgba(255, 180, 90, 0)');
+    ctx.fillStyle = fg;
+    ctx.beginPath();
+    ctx.arc(x, y - baseH * 0.55, baseH * 0.42, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
 
-  // Broad bare pale ribcage torso + crossed leather chest straps
-  ctx.fillStyle = '#e5ddd2';
-  ctx.strokeStyle = '#151212';
-  ctx.lineWidth = 2.8;
+/**
+ * Massive supernatural molten meteoroid launched by The Ashen Keeper!
+ * Features dark jagged partially-molten rock crust, incandescent core, turbulent flame tail & pressure wave!
+ */
+export function drawMeteorFireball(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  angle: number,
+  time: number
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+
+  // 1. Long dark smoke & turbulent flame tail stretching behind (+X or -X depending on angle)
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const tailLen = 240 + Math.sin(time * 28) * 28;
+  const tailGrad = ctx.createLinearGradient(-tailLen, 0, 48, 0);
+  tailGrad.addColorStop(0, 'rgba(40, 14, 10, 0)');
+  tailGrad.addColorStop(0.28, 'rgba(210, 48, 18, 0.42)');
+  tailGrad.addColorStop(0.68, 'rgba(255, 138, 36, 0.85)');
+  tailGrad.addColorStop(1, 'rgba(255, 248, 200, 0.96)');
+  ctx.fillStyle = tailGrad;
   ctx.beginPath();
-  ctx.moveTo(lean - 22, shY);
-  ctx.lineTo(lean + 22, shY);
-  ctx.lineTo(lean * 0.5 + 16, hipY);
-  ctx.lineTo(lean * 0.5 - 16, hipY);
+  ctx.moveTo(46, 0);
+  ctx.quadraticCurveTo(-tailLen * 0.35, -52 + Math.sin(time * 24) * 10, -tailLen, -14);
+  ctx.lineTo(-tailLen, 14);
+  ctx.quadraticCurveTo(-tailLen * 0.35, 52 - Math.cos(time * 24) * 10, 46, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // 2. Visible supersonic pressure wave arcs around the leading edge
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255, 224, 168, 0.55)';
+  ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.arc(8, 0, 74, -1.05, 1.05);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255, 140, 62, 0.32)';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.arc(-6, 0, 92, -0.95, 0.95);
+  ctx.stroke();
+  ctx.restore();
+
+  // 3. Intense outer molten bloom
+  const bloom = ctx.createRadialGradient(0, 0, 10, 0, 0, 95);
+  bloom.addColorStop(0, 'rgba(255, 250, 210, 0.95)');
+  bloom.addColorStop(0.32, 'rgba(255, 132, 32, 0.88)');
+  bloom.addColorStop(0.68, 'rgba(204, 38, 12, 0.45)');
+  bloom.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = bloom;
+  ctx.beginPath();
+  ctx.arc(0, 0, 95, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 4. Dark jagged partially-molten rock crust with glowing magma cracks
+  ctx.fillStyle = '#2d1612';
+  ctx.strokeStyle = '#ff9836';
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  const pts = 11;
+  for (let i = 0; i <= pts; i++) {
+    const a = (i / pts) * Math.PI * 2;
+    const rr = 42 + ((i * 37) % 13) - 5;
+    const px = Math.cos(a) * rr;
+    const py = Math.sin(a) * rr;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
-  // Crossed leather straps + center ring
-  ctx.strokeStyle = '#5c3c24';
-  ctx.lineWidth = 6;
+  // Glowing molten core fractures
+  ctx.strokeStyle = '#fff3b8';
+  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(lean - 18, shY + 2);
-  ctx.lineTo(lean * 0.5 + 14, hipY - 2);
-  ctx.moveTo(lean + 18, shY + 2);
-  ctx.lineTo(lean * 0.5 - 14, hipY - 2);
+  ctx.moveTo(-18, -14);
+  ctx.lineTo(4, -2);
+  ctx.lineTo(26, -12);
+  ctx.moveTo(4, -2);
+  ctx.lineTo(14, 22);
+  ctx.moveTo(4, -2);
+  ctx.lineTo(-22, 16);
   ctx.stroke();
 
-  // Spiked iron shoulder pauldrons
-  [-20, 20].forEach((pxOff) => {
-    ctx.fillStyle = '#4e5560';
-    ctx.strokeStyle = '#14151a';
-    ctx.lineWidth = 2.2;
+  // Intense yellow-white heart
+  const heart = ctx.createRadialGradient(12, 0, 3, 10, 0, 28);
+  heart.addColorStop(0, '#ffffff');
+  heart.addColorStop(0.55, '#ffe07d');
+  heart.addColorStop(1, 'rgba(255, 118, 28, 0)');
+  ctx.fillStyle = heart;
+  ctx.beginPath();
+  ctx.arc(10, 0, 28, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+/**
+ * Persistent molten-lava scorch crater left after the Ashen Keeper's meteor impact!
+ * Gradually cools from incandescent magma orange-yellow to dark smoldering embers, never disappearing!
+ */
+export function drawMoltenCrater(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  ageSeconds: number,
+  time: number
+): void {
+  const cool = Math.min(1, ageSeconds / 24); // cools smoothly over 24s, still glowing embers afterward!
+  const glow = 1 - cool * 0.62;
+
+  ctx.save();
+  ctx.translate(x, y);
+
+  // Outer blackened scorch halo
+  const halo = ctx.createRadialGradient(0, 0, 12, 0, 0, 155);
+  halo.addColorStop(0, 'rgba(18, 10, 8, 0.96)');
+  halo.addColorStop(0.58, 'rgba(28, 16, 12, 0.72)');
+  halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.ellipse(0, 2, 155, 34, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Sunken circular crater depression
+  ctx.fillStyle = '#1b110d';
+  ctx.strokeStyle = '#3c2418';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.ellipse(0, 2, 86, 18, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Glowing molten pool in center (pulses slightly like cooling magma)
+  const pulse = 0.85 + Math.sin(time * 3.8) * 0.15;
+  const pool = ctx.createRadialGradient(0, 2, 4, 0, 2, 68);
+  pool.addColorStop(0, `rgba(255, 224, 120, ${0.82 * glow * pulse})`);
+  pool.addColorStop(0.42, `rgba(255, 92, 24, ${0.78 * glow * pulse})`);
+  pool.addColorStop(0.75, `rgba(145, 28, 14, ${0.55 * glow})`);
+  pool.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = pool;
+  ctx.beginPath();
+  ctx.ellipse(0, 2, 68, 14, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Jagged radial molten fissure cracks
+  ctx.save();
+  ctx.strokeStyle = `rgba(255, 118, 36, ${0.9 * glow * pulse})`;
+  ctx.shadowColor = '#ff5a1e';
+  ctx.shadowBlur = 12 * glow;
+  ctx.lineWidth = 2.6;
+  const cracks = [
+    [0, 2, -62, -6, -110, -14],
+    [0, 2, -48, 10, -96, 20],
+    [0, 2, 54, -8, 118, -16],
+    [0, 2, 68, 8, 126, 18],
+    [0, 2, -16, 16, -24, 28],
+    [0, 2, 22, -14, 46, -24],
+  ];
+  cracks.forEach(([x0, y0, x1, y1, x2, y2]) => {
     ctx.beginPath();
-    ctx.ellipse(lean + pxOff, shY + 6, 14, 10, pxOff < 0 ? -0.35 : 0.35, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x1, y1);
+    ctx.lineTo(x2, y2);
     ctx.stroke();
-    // Spikes
-    ctx.fillStyle = '#8b94a3';
-    ctx.beginPath();
-    ctx.moveTo(lean + pxOff - 3, shY - 2);
-    ctx.lineTo(lean + pxOff + (pxOff < 0 ? -8 : 8), shY - 14);
-    ctx.lineTo(lean + pxOff + 5, shY - 2);
-    ctx.closePath();
-    ctx.fill();
   });
-
-  // Crimson tattered loincloth + two skulls hanging on belt
-  ctx.fillStyle = '#852e23';
-  ctx.beginPath();
-  ctx.moveTo(lean * 0.4 - 20, hipY - 2);
-  ctx.lineTo(lean * 0.4 + 20, hipY - 2);
-  ctx.lineTo(lean * 0.4 + 22, hipY + 26);
-  ctx.lineTo(lean * 0.4 + 2, hipY + 18);
-  ctx.lineTo(lean * 0.4 - 20, hipY + 26);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = '#e7dfd4';
-  ctx.beginPath();
-  ctx.arc(lean * 0.4 + 8, hipY + 4, 6.5, 0, Math.PI * 2);
-  ctx.arc(lean * 0.4 + 18, hipY + 6, 5.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  // Heavy horned skull head
-  ctx.save();
-  ctx.translate(lean + 2, shY - 12);
-  // Thick curved bull horns
-  ctx.fillStyle = '#6c5a46';
-  ctx.strokeStyle = '#18120e';
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  ctx.moveTo(-20, -24);
-  ctx.quadraticCurveTo(-40, -34, -32, -56);
-  ctx.quadraticCurveTo(-24, -40, -14, -34);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(20, -24);
-  ctx.quadraticCurveTo(40, -34, 32, -56);
-  ctx.quadraticCurveTo(24, -40, 14, -34);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = '#f2ede4';
-  ctx.beginPath();
-  ctx.arc(0, -18, 25, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  // Fierce red eyes + fanged grimace
-  ctx.fillStyle = '#dc2626';
-  ctx.beginPath();
-  ctx.ellipse(-8, -19, 5.5, 3.8, 0.3, 0, Math.PI * 2);
-  ctx.ellipse(9, -19, 5.5, 3.8, -0.3, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#141010';
-  ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  ctx.moveTo(-9, -6);
-  ctx.lineTo(10, -6);
-  ctx.stroke();
-  ctx.fillStyle = '#fff';
-  ctx.beginPath();
-  ctx.moveTo(-6, -6);
-  ctx.lineTo(-4, -10);
-  ctx.lineTo(-2, -6);
-  ctx.moveTo(5, -6);
-  ctx.lineTo(7, -10);
-  ctx.lineTo(9, -6);
-  ctx.fill();
   ctx.restore();
 
-  // Massive flaming spiked mace
-  const maceAng =
-    pose === 'slam_windup' || pose === 'windup'
-      ? -1.85
-      : pose === 'slam_active' || pose === 'attack'
-      ? 0.62
-      : -0.25;
-  const handX = pose === 'slam_windup' ? -10 : pose === 'slam_active' ? 42 : 24;
-  const handY = pose === 'slam_windup' ? shY - 38 : pose === 'slam_active' ? shY + 56 : shY + 28;
-  drawStickLimb(ctx, lean, shY + 6, lean + handX * 0.5, handY - 8, lean + handX, handY, 7.5);
-  ctx.save();
-  ctx.translate(lean + handX, handY);
-  ctx.rotate(maceAng);
-  ctx.fillStyle = '#5c3c24';
-  ctx.strokeStyle = '#16100b';
-  ctx.lineWidth = 2.4;
-  ctx.fillRect(-18, -5, 92, 10);
-  ctx.strokeRect(-18, -5, 92, 10);
-
-  // Flame around spiked iron ball
-  ctx.shadowColor = '#ff5e24';
-  ctx.shadowBlur = 22;
-  ctx.fillStyle = '#ff7b39';
+  // Ambient rising heat shimmer glow above crater
+  const heat = ctx.createRadialGradient(0, -18, 4, 0, -18, 95);
+  heat.addColorStop(0, `rgba(255, 120, 42, ${0.26 * glow * pulse})`);
+  heat.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = heat;
   ctx.beginPath();
-  ctx.arc(82, -10 + Math.sin(time * 16) * 4, 24, 0, Math.PI * 2);
+  ctx.arc(0, -18, 95, 0, Math.PI * 2);
   ctx.fill();
-
-  ctx.fillStyle = '#4f5763';
-  ctx.beginPath();
-  ctx.arc(82, 0, 18, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-
-  // Iron spikes
-  ctx.fillStyle = '#9aa3af';
-  for (let i = 0; i < 8; i++) {
-    const a = (i * Math.PI) / 4;
-    ctx.beginPath();
-    ctx.moveTo(82 + Math.cos(a - 0.18) * 16, Math.sin(a - 0.18) * 16);
-    ctx.lineTo(82 + Math.cos(a) * 28, Math.sin(a) * 28);
-    ctx.lineTo(82 + Math.cos(a + 0.18) * 16, Math.sin(a + 0.18) * 16);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  }
-  ctx.restore();
 
   ctx.restore();
 }

@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { App } from './App';
 import { CombatActionLab } from './lab/CombatActionLab';
+import { CourtyardBattleDemo } from './lab/CourtyardBattleDemo';
 import { DemoDuelLab } from './lab/DemoDuelLab';
 import { TrainerActionLab } from './lab/TrainerActionLab';
 import './index.css';
@@ -16,6 +17,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <TrainerActionLab />
     ) : labMode === 'duel' ? (
       <DemoDuelLab />
+    ) : labMode === 'courtyard' ? (
+      <CourtyardBattleDemo />
     ) : (
       <App />
     )}

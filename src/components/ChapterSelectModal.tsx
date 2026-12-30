@@ -4,6 +4,7 @@ interface ChapterSelectModalProps {
   onSelectPart1: () => void;
   onSelectDuel: () => void;
   onSelectPart2: () => void;
+  onSelectCh2: () => void;
   onClose: () => void;
 }
 
@@ -11,6 +12,7 @@ export const ChapterSelectModal: React.FC<ChapterSelectModalProps> = ({
   onSelectPart1,
   onSelectDuel,
   onSelectPart2,
+  onSelectCh2,
   onClose,
 }) => {
   const chapters = [
@@ -33,6 +35,13 @@ export const ChapterSelectModal: React.FC<ChapterSelectModalProps> = ({
       title: 'Home Threshold & Prayer',
       desc: 'Closing cutscene — Mother’s wisdom and Tether’s prayer.',
       action: onSelectPart2,
+      tag: 'Cutscene',
+    },
+    {
+      roman: 'II',
+      title: 'Before the Next Blow',
+      desc: 'Chapter II cutscene (1080p) — following Chapter I Part II.',
+      action: onSelectCh2,
       tag: 'Cutscene',
     },
   ];

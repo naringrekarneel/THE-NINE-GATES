@@ -9,6 +9,7 @@ interface OptionsModalProps {
   onStartPart1: () => void;
   onStartDuel: () => void;
   onStartPart2: () => void;
+  onStartCh2: () => void;
   onResetSave: () => void;
   onClose: () => void;
 }
@@ -20,6 +21,7 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
   onStartPart1,
   onStartDuel,
   onStartPart2,
+  onStartCh2,
   onResetSave,
   onClose,
 }) => {
@@ -102,6 +104,13 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
               className="border border-[#3a4866] bg-[#131826]/80 px-3.5 py-1.5 font-display text-[11px] uppercase tracking-[0.18em] text-[#cfd6e5] transition hover:border-[#f5d076]/70 hover:text-[#f5d076]"
             >
               Ch. I · Part II
+            </button>
+            <button
+              type="button"
+              onClick={onStartCh2}
+              className="border border-[#3a4866] bg-[#131826]/80 px-3.5 py-1.5 font-display text-[11px] uppercase tracking-[0.18em] text-[#cfd6e5] transition hover:border-[#f5d076]/70 hover:text-[#f5d076]"
+            >
+              Ch. II
             </button>
           </div>
         </div>

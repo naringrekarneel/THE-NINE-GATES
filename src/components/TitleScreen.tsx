@@ -14,6 +14,7 @@ interface TitleScreenProps {
   onStartNewGame: () => void;
   onStartDuel: () => void;
   onStartPart2: () => void;
+  onStartCh2: () => void;
   onResetSave: () => void;
   muted: boolean;
   onToggleMute: () => void;
@@ -40,6 +41,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onStartNewGame,
   onStartDuel,
   onStartPart2,
+  onStartCh2,
   onResetSave,
   muted,
   onToggleMute,
@@ -363,6 +365,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             setModal('none');
             onStartPart2();
           }}
+          onSelectCh2={() => {
+            setModal('none');
+            onStartCh2();
+          }}
           onClose={() => setModal('none')}
         />
       )}
@@ -383,6 +389,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           onStartPart2={() => {
             setModal('none');
             onStartPart2();
+          }}
+          onStartCh2={() => {
+            setModal('none');
+            onStartCh2();
           }}
           onResetSave={onResetSave}
           onClose={() => setModal('none')}

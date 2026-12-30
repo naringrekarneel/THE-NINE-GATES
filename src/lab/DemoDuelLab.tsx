@@ -2,6 +2,14 @@ import React, { useEffect, useRef, useState } from 'react';
 import { KeyBindingsEditor } from '../components/KeyBindingsEditor';
 import { soundSynth } from '../game/soundSynth';
 import {
+  DEFAULT_DUEL_MISSIONS,
+  DUEL_MISSION_GOALS,
+  DuelMissionProgress,
+  keepCompletedDuelMissions,
+  loadSave,
+  updateSave,
+} from '../utils/saveState';
+import {
   BINDINGS_CHANGED_EVENT,
   KeyBindings,
   formatBinding,
@@ -60,21 +68,85 @@ interface Ghost {
   alpha: number;
 }
 
-interface MissionProgress {
-  cleanHits: number;
-  parries: number;
-  sweepJumps: number;
-  thrustDodges: number;
-  fullCombo: number;
+type MissionProgress = DuelMissionProgress;
+type MissionKey = keyof MissionProgress;
+
+interface RoundDef {
+  number: number;
+  key: MissionKey;
+  title: string;
+  task: string;
+  hint: string;
+  color: string;
+  goal: number;
 }
 
-const GOALS: MissionProgress = {
-  cleanHits: 6,
-  parries: 2,
-  sweepJumps: 2,
-  thrustDodges: 2,
-  fullCombo: 1,
-};
+const GOALS: MissionProgress = DUEL_MISSION_GOALS;
+
+const ROUNDS: RoundDef[] = [
+  {
+    number: 1,
+    key: 'cleanHits',
+    title: 'First Blood',
+    task: 'Land Clean Strikes',
+    hint: 'Strike when he recovers or after a parry.',
+    color: '#f5d076',
+    goal: GOALS.cleanHits,
+  },
+  {
+    number: 2,
+    key: 'parries',
+    title: 'Iron Timing',
+    task: 'Perfect Parry High Swings',
+    hint: 'Tap Block as the golden ring closes.',
+    color: '#ffe285',
+    goal: GOALS.parries,
+  },
+  {
+    number: 3,
+    key: 'sweepJumps',
+    title: 'Light Footing',
+    task: 'Jump Over Low Sweeps',
+    hint: 'When red (!) flashes, jump over the staff.',
+    color: '#ff8a6b',
+    goal: GOALS.sweepJumps,
+  },
+  {
+    number: 4,
+    key: 'thrustDodges',
+    title: 'Slip The Point',
+    task: 'Dodge Through Thrusts',
+    hint: 'When the blue lane appears, dodge through.',
+    color: '#7dd3fc',
+    goal: GOALS.thrustDodges,
+  },
+  {
+    number: 5,
+    key: 'fullCombo',
+    title: 'Complete Form',
+    task: 'Connect Full 3-Hit Combo',
+    hint: 'Chain all 3 strikes on an opening.',
+    color: '#f5d076',
+    goal: GOALS.fullCombo,
+  },
+];
+
+function countCompletedMissions(m: MissionProgress): number {
+  return ROUNDS.filter((r) => m[r.key] >= r.goal).length;
+}
+
+function getActiveRoundIndex(m: MissionProgress): number {
+  const idx = ROUNDS.findIndex((r) => m[r.key] < r.goal);
+  return idx === -1 ? ROUNDS.length - 1 : idx;
+}
+
+function loadInitialMissions(): MissionProgress {
+  const saved = keepCompletedDuelMissions(loadSave().duelMissions);
+  if (countCompletedMissions(saved) === ROUNDS.length) {
+    return { ...DEFAULT_DUEL_MISSIONS };
+  }
+  return saved;
+}
 
 const CANVAS_W = 1280;
 const CANVAS_H = 680;
@@ -95,8 +167,9 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
   onBackToMenu,
   onReplayCutscene,
 }) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const restartRef = useRef<() => void>(() => {});
+  const restartRef = useRef<(fresh?: boolean) => void>(() => {});
   const [muted, setMuted] = useState(false);
   const [showTutorial, setShowTutorial] = useState(true);
   const [showKeys, setShowKeys] = useState(false);
@@ -130,6 +203,7 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
     return () => window.removeEventListener(BINDINGS_CHANGED_EVENT, sync);
   }, []);
 
+  const nextRoundRef = useRef<() => void>(() => {});
   const [hud, setHud] = useState<{
     playerHp: number;
     playerMaxHp: number;
@@ -140,28 +214,27 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
     trainerMaxHp: number;
     trainerState: TrainerAction;
     missions: MissionProgress;
+    roundIndex: number;
     combo: number;
-    outcome: 'PLAYING' | 'VICTORY' | 'DEFEAT';
+    outcome: 'PLAYING' | 'ROUND_CLEAR' | 'VICTORY' | 'DEFEAT';
     banner: string;
-  }>({
-    playerHp: 5,
-    playerMaxHp: 5,
-    stamina: 100,
-    trainerHp: 260,
-    trainerMaxHp: 260,
-    defense: 100,
-    guardBrokenFlash: false,
-    trainerState: 'IDLE',
-    missions: {
-      cleanHits: 0,
-      parries: 0,
-      sweepJumps: 0,
-      thrustDodges: 0,
-      fullCombo: 0,
-    },
-    combo: 0,
-    outcome: 'PLAYING',
-    banner: '',
+  }>(() => {
+    const initialMissions = loadInitialMissions();
+    return {
+      playerHp: 5,
+      playerMaxHp: 5,
+      stamina: 100,
+      trainerHp: 260,
+      trainerMaxHp: 260,
+      defense: 100,
+      guardBrokenFlash: false,
+      trainerState: 'IDLE',
+      missions: initialMissions,
+      roundIndex: getActiveRoundIndex(initialMissions),
+      combo: 0,
+      outcome: 'PLAYING',
+      banner: '',
+    };
   });
 
   useEffect(() => {
@@ -170,9 +243,31 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    const container = containerRef.current;
+    if (!canvas || !container) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+
+    // Responsive full-viewport canvas sizing (crisp HiDPI backing store)
+    let viewW = Math.max(1, container.clientWidth || window.innerWidth);
+    let viewH = Math.max(1, container.clientHeight || window.innerHeight);
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const resizeCanvas = () => {
+      const rect = container.getBoundingClientRect();
+      viewW = Math.max(1, rect.width || window.innerWidth);
+      viewH = Math.max(1, rect.height || window.innerHeight);
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const nextW = Math.max(1, Math.round(viewW * dpr));
+      const nextH = Math.max(1, Math.round(viewH * dpr));
+      if (canvas.width !== nextW || canvas.height !== nextH) {
+        canvas.width = nextW;
+        canvas.height = nextH;
+      }
+    };
+    resizeCanvas();
+    const resizeObserver = new ResizeObserver(resizeCanvas);
+    resizeObserver.observe(container);
 
     // Load exact illustrated arena backdrop & heads
     const arenaBg = new Image();
@@ -223,15 +318,14 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
     let tLastMove: '' | 'HIGH_SWING' | 'LOW_SWEEP' | 'THRUST' = '';
     let tComboChain = 0; // Hard AI chains 2 attacks back-to-back!
 
-    let missions: MissionProgress = {
-      cleanHits: 0,
-      parries: 0,
-      sweepJumps: 0,
-      thrustDodges: 0,
-      fullCombo: 0,
+    let missions: MissionProgress = loadInitialMissions();
+    let roundIndex = getActiveRoundIndex(missions);
+
+    const persistCompletedMissions = () => {
+      updateSave({ duelMissions: keepCompletedDuelMissions(missions) });
     };
 
-    let outcome: 'PLAYING' | 'VICTORY' | 'DEFEAT' = 'PLAYING';
+    let outcome: 'PLAYING' | 'ROUND_CLEAR' | 'VICTORY' | 'DEFEAT' = 'PLAYING';
     let banner = '';
     let bannerTimer = 0;
     let hitStop = 0;
@@ -279,17 +373,21 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
       bannerTimer = dur;
     };
 
-    const checkAllMissionsDone = () => {
-      return (
-        missions.cleanHits >= GOALS.cleanHits &&
-        missions.parries >= GOALS.parries &&
-        missions.sweepJumps >= GOALS.sweepJumps &&
-        missions.thrustDodges >= GOALS.thrustDodges &&
-        missions.fullCombo >= GOALS.fullCombo
-      );
+    const completeActiveRound = () => {
+      persistCompletedMissions();
+      const finished = ROUNDS[roundIndex];
+      if (countCompletedMissions(missions) >= ROUNDS.length) {
+        outcome = 'VICTORY';
+        setBanner('ALL 5 ROUNDS PASSED!', 999);
+        soundSynth.playAwakeningBurst();
+      } else {
+        outcome = 'ROUND_CLEAR';
+        setBanner(`ROUND ${finished.number} SAVED!`, 999);
+        soundSynth.playAwakeningBurst();
+      }
     };
 
-    const resetDuel = () => {
+    const resetRoundArena = () => {
       px = 380;
       py = FLOOR_Y;
       pvx = 0;
@@ -326,22 +424,39 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
       tAttackCheckedMiss = false;
       tLastMove = '';
       tComboChain = 0;
-
-      missions = {
-        cleanHits: 0,
-        parries: 0,
-        sweepJumps: 0,
-        thrustDodges: 0,
-        fullCombo: 0,
-      };
-      outcome = 'PLAYING';
-      banner = 'COMPLETE ALL 5 TRIALS';
-      bannerTimer = 1.8;
       hitStop = 0;
       shakeTime = 0;
       sparks.length = 0;
       texts.length = 0;
       ghosts.length = 0;
+    };
+
+    const startNextRound = () => {
+      missions = keepCompletedDuelMissions(missions);
+      roundIndex = getActiveRoundIndex(missions);
+      resetRoundArena();
+      const r = ROUNDS[roundIndex];
+      outcome = 'PLAYING';
+      banner = `ROUND ${r.number} · ${r.task.toUpperCase()}`;
+      bannerTimer = 2.0;
+      soundSynth.playTempleBell();
+    };
+    nextRoundRef.current = startNextRound;
+
+    const resetDuel = (fresh = false) => {
+      resetRoundArena();
+      if (fresh) {
+        missions = { ...DEFAULT_DUEL_MISSIONS };
+        updateSave({ duelMissions: { ...DEFAULT_DUEL_MISSIONS } });
+      } else {
+        missions = keepCompletedDuelMissions(missions);
+        persistCompletedMissions();
+      }
+      roundIndex = getActiveRoundIndex(missions);
+      const r = ROUNDS[roundIndex];
+      outcome = 'PLAYING';
+      banner = `ROUND ${r.number} · ${r.task.toUpperCase()}`;
+      bannerTimer = 2.0;
       soundSynth.playTempleBell();
     };
     restartRef.current = resetDuel;
@@ -432,6 +547,11 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
 
       if (pHp <= 0) {
         outcome = 'DEFEAT';
+        const prevSave = loadSave();
+        updateSave({
+          deaths: prevSave.deaths + 1,
+          duelMissions: keepCompletedDuelMissions(missions),
+        });
         setBanner(`STAND AGAIN — PRESS ${formatBinding(bindingsRef.current.restart, true).toUpperCase()}`, 999);
         soundSynth.playTempleBell();
       }
@@ -446,8 +566,15 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
         }
         return;
       }
+      if (outcome === 'ROUND_CLEAR') {
+        if (e.code === 'Enter' || e.code === 'Space' || e.code === bindingsRef.current.restart) {
+          e.preventDefault();
+          startNextRound();
+        }
+        return;
+      }
       if (e.code === bindingsRef.current.restart && outcome !== 'PLAYING') {
-        resetDuel();
+        resetDuel(outcome === 'VICTORY');
         return;
       }
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
@@ -525,7 +652,8 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
     let last = performance.now();
     let hudEmit = 0;
 
-    setBanner('COMPLETE ALL 5 TRIALS', 1.8);
+    const initialRound = ROUNDS[roundIndex];
+    setBanner(`ROUND ${initialRound.number} · ${initialRound.task.toUpperCase()}`, 2.0);
 
     const tick = (now: number) => {
       const rawDt = Math.min((now - last) / 1000, 0.05);
@@ -631,11 +759,32 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
                     tHp = Math.max(0, tHp - dmg);
                     combo += 1;
                     comboTimer = 1.65;
-                    missions.cleanHits = Math.min(GOALS.cleanHits, missions.cleanHits + 1);
-                    if (pAction === 'ATTACK_3' && combo >= 3 && missions.fullCombo < GOALS.fullCombo) {
+                    const activeKey = ROUNDS[roundIndex].key;
+
+                    if (activeKey === 'cleanHits') {
+                      missions.cleanHits = Math.min(GOALS.cleanHits, missions.cleanHits + 1);
+                      if (missions.cleanHits >= GOALS.cleanHits) {
+                        completeActiveRound();
+                      }
+                    } else if (
+                      activeKey === 'fullCombo' &&
+                      pAction === 'ATTACK_3' &&
+                      combo >= 3
+                    ) {
                       missions.fullCombo = 1;
-                      setBanner('TRIAL COMPLETE: 3-HIT COMBO!', 1.5);
+                      completeActiveRound();
                     }
+
+                    // Keep Trainer standing until the current round's specific task is completed
+                    if (tHp <= 0 && outcome === 'PLAYING') {
+                      tHp = tMaxHp;
+                      tAction = 'STAGGER';
+                      tTimer = 0;
+                      tDur = 0.7;
+                      addText(tx, ty - 196, 'RALLIED!', '#7ea2cf');
+                      setBanner(`FOCUS: ${ROUNDS[roundIndex].task.toUpperCase()}`, 1.4);
+                    }
+
                     tvx = pFacing * (pAction === 'ATTACK_3' ? 210 : 120);
                     hitStop = pAction === 'ATTACK_3' ? 0.05 : 0.034;
                     shakeTime = 0.11;
@@ -648,12 +797,6 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
                       pAction === 'ATTACK_3' ? '#ffe082' : '#fff3d4'
                     );
                     soundSynth.playHit(pAction === 'ATTACK_3');
-
-                    if (checkAllMissionsDone() || tHp <= 0) {
-                      outcome = 'VICTORY';
-                      setBanner('TRIAL PASSED — WELL FOUGHT!', 999);
-                      soundSynth.playAwakeningBurst();
-                    }
                   }
                 }
               }
@@ -704,7 +847,17 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
           }
 
           if (tDecisionCd <= 0) {
-            if (absDist > 265) {
+            const activeKey = ROUNDS[roundIndex].key;
+            if (activeKey === 'thrustDodges' && Math.random() < 0.78) {
+              startTrainerMove('THRUST');
+              tComboChain = 0;
+            } else if (activeKey === 'parries' && Math.random() < 0.78) {
+              startTrainerMove('HIGH_SWING');
+              tComboChain = 0;
+            } else if (activeKey === 'sweepJumps' && Math.random() < 0.78) {
+              startTrainerMove('LOW_SWEEP');
+              tComboChain = 0;
+            } else if (absDist > 265) {
               startTrainerMove('THRUST');
             } else if (absDist < 95 && Math.random() < 0.34) {
               startTrainerMove('BACKSTEP');
@@ -718,7 +871,7 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
               ].filter((m) => m !== tLastMove) as Array<'HIGH_SWING' | 'LOW_SWEEP' | 'THRUST'>;
               const pick = pool[Math.floor(Math.random() * pool.length)];
               startTrainerMove(pick);
-              tComboChain = Math.random() < 0.30 ? 1 : 0; // Deliberate, readable 2-hit chains
+              tComboChain = activeKey === 'fullCombo' ? 0 : Math.random() < 0.30 ? 1 : 0;
             }
           }
         } else {
@@ -759,11 +912,13 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
               if (isLow && horizontalTouch && jumpedOver && !tAttackCheckedMiss) {
                 tAttackHit = true;
                 tAttackCheckedMiss = true;
-                missions.sweepJumps = Math.min(GOALS.sweepJumps, missions.sweepJumps + 1);
                 addText(px, py - 150, 'JUMPED SWEEP!', '#7dd3fc');
                 addSparks(px, FLOOR_Y - 12, 10, '#7dd3fc');
-                if (missions.sweepJumps === GOALS.sweepJumps) {
-                  setBanner('TRIAL COMPLETE: SWEEP JUMPS!', 1.4);
+                if (ROUNDS[roundIndex].key === 'sweepJumps') {
+                  missions.sweepJumps = Math.min(GOALS.sweepJumps, missions.sweepJumps + 1);
+                  if (missions.sweepJumps >= GOALS.sweepJumps) {
+                    completeActiveRound();
+                  }
                 }
               } else if (horizontalTouch && (verticalTouch || (isLow && py >= segMinY - 8))) {
                 // Only count as contact when the physical staff segment overlaps the protagonist!
@@ -771,13 +926,15 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
                   tAttackHit = true;
                   tAttackCheckedMiss = true;
                   if (isThrust) {
-                    missions.thrustDodges = Math.min(
-                      GOALS.thrustDodges,
-                      missions.thrustDodges + 1
-                    );
                     addText(px, py - 150, 'THRUST EVADED!', '#7dd3fc');
-                    if (missions.thrustDodges === GOALS.thrustDodges) {
-                      setBanner('TRIAL COMPLETE: THRUST EVASION!', 1.4);
+                    if (ROUNDS[roundIndex].key === 'thrustDodges') {
+                      missions.thrustDodges = Math.min(
+                        GOALS.thrustDodges,
+                        missions.thrustDodges + 1
+                      );
+                      if (missions.thrustDodges >= GOALS.thrustDodges) {
+                        completeActiveRound();
+                      }
                     }
                   } else {
                     addText(px, py - 150, 'EVADED!', '#7dd3fc');
@@ -805,10 +962,10 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
                     addText(px, py - 160, 'PERFECT PARRY!', '#ffe07d');
                     soundSynth.playHealComplete();
 
-                    if (tLastMove === 'HIGH_SWING') {
+                    if (tLastMove === 'HIGH_SWING' && ROUNDS[roundIndex].key === 'parries') {
                       missions.parries = Math.min(GOALS.parries, missions.parries + 1);
-                      if (missions.parries === GOALS.parries) {
-                        setBanner('TRIAL COMPLETE: PERFECT PARRIES!', 1.5);
+                      if (missions.parries >= GOALS.parries) {
+                        completeActiveRound();
                       }
                     }
                   } else {
@@ -841,12 +998,6 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
                 } else {
                   tAttackHit = true;
                   damagePlayer(1, tFacing, isLow ? 'SWEPT!' : 'HIT!');
-                }
-
-                if (checkAllMissionsDone()) {
-                  outcome = 'VICTORY';
-                  setBanner('TRIAL PASSED — WELL FOUGHT!', 999);
-                  soundSynth.playAwakeningBurst();
                 }
               }
             }
@@ -932,14 +1083,53 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
         }
       }
 
-      // ===== RENDER =====
-      ctx.save();
-      if (shakeTime > 0) {
-        ctx.translate(
-          (Math.random() * 2 - 1) * shakeMag,
-          (Math.random() * 2 - 1) * shakeMag
-        );
+      // ===== RESPONSIVE FULL-VIEWPORT RENDER =====
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = '#090b10';
+      ctx.fillRect(0, 0, viewW, viewH);
+
+      // Compute uniform world scale so fighters/ring always fit without black bars
+      const coverScale = Math.max(viewW / CANVAS_W, viewH / CANVAS_H);
+      const maxScaleForWidth = viewW / 1040;
+      const maxScaleForHeight = viewH / 520;
+      const worldScale = Math.min(coverScale, maxScaleForWidth, maxScaleForHeight);
+      const worldW = CANVAS_W * worldScale;
+      const worldH = CANVAS_H * worldScale;
+      const floorRatio = viewW < viewH ? 0.72 : 0.855;
+      const worldOffsetX = (viewW - worldW) * 0.5;
+      const worldOffsetY =
+        worldH >= viewH
+          ? Math.min(0, Math.max(viewH - worldH, viewH * floorRatio - FLOOR_Y * worldScale))
+          : viewH * floorRatio - FLOOR_Y * worldScale;
+
+      const shakeX = shakeTime > 0 ? (Math.random() * 2 - 1) * shakeMag : 0;
+      const shakeY = shakeTime > 0 ? (Math.random() * 2 - 1) * shakeMag : 0;
+
+      // Layer 1: Full-viewport cover backdrop so extreme ultrawide / portrait devices never show black gaps
+      if (arenaBg.complete && arenaBg.naturalWidth > 0) {
+        const bgAspect = arenaBg.naturalWidth / arenaBg.naturalHeight;
+        let bgDrawW = viewW;
+        let bgDrawH = viewW / bgAspect;
+        if (bgDrawH < viewH) {
+          bgDrawH = viewH;
+          bgDrawW = viewH * bgAspect;
+        }
+        const bgX = (viewW - bgDrawW) * 0.5;
+        const bgY = (viewH - bgDrawH) * 0.5;
+        ctx.save();
+        ctx.drawImage(arenaBg, bgX, bgY, bgDrawW, bgDrawH);
+        // Subtle atmospheric darkening when extended outside the crisp arena frame
+        if (worldOffsetX > 1 || worldOffsetY > 1 || worldOffsetY + worldH < viewH - 1) {
+          ctx.fillStyle = 'rgba(9, 11, 16, 0.52)';
+          ctx.fillRect(0, 0, viewW, viewH);
+        }
+        ctx.restore();
       }
+
+      // Layer 2: Crisp logical world (1280x680) aligned smoothly to the viewport
+      ctx.save();
+      ctx.translate(worldOffsetX + shakeX * worldScale, worldOffsetY + shakeY * worldScale);
+      ctx.scale(worldScale, worldScale);
 
       // Clean pre-dawn Indian fort sparring ring backdrop
       if (arenaBg.complete && arenaBg.naturalWidth > 0) {
@@ -1234,6 +1424,39 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
       ctx.globalAlpha = 1;
       ctx.restore();
 
+      // Seamless atmospheric vignette to blend extended edges cleanly into full viewport
+      if (worldOffsetX > 1 || worldOffsetY > 1 || worldOffsetY + worldH < viewH - 1) {
+        if (worldOffsetY > 1) {
+          const topFade = ctx.createLinearGradient(0, Math.max(0, worldOffsetY - 40), 0, worldOffsetY + 90);
+          topFade.addColorStop(0, 'rgba(18, 16, 22, 0.58)');
+          topFade.addColorStop(1, 'rgba(18, 16, 22, 0)');
+          ctx.fillStyle = topFade;
+          ctx.fillRect(0, worldOffsetY - 40, viewW, 130);
+        }
+        const bottomEdge = worldOffsetY + worldH;
+        if (bottomEdge < viewH - 1) {
+          const botFade = ctx.createLinearGradient(0, bottomEdge - 85, 0, bottomEdge + 40);
+          botFade.addColorStop(0, 'rgba(14, 11, 10, 0)');
+          botFade.addColorStop(1, 'rgba(14, 11, 10, 0.72)');
+          ctx.fillStyle = botFade;
+          ctx.fillRect(0, bottomEdge - 85, viewW, 125);
+        }
+        if (worldOffsetX > 1) {
+          const leftFade = ctx.createLinearGradient(worldOffsetX - 30, 0, worldOffsetX + 80, 0);
+          leftFade.addColorStop(0, 'rgba(9, 11, 16, 0.62)');
+          leftFade.addColorStop(1, 'rgba(9, 11, 16, 0)');
+          ctx.fillStyle = leftFade;
+          ctx.fillRect(worldOffsetX - 30, 0, 110, viewH);
+
+          const rightEdge = worldOffsetX + worldW;
+          const rightFade = ctx.createLinearGradient(rightEdge - 80, 0, rightEdge + 30, 0);
+          rightFade.addColorStop(0, 'rgba(9, 11, 16, 0)');
+          rightFade.addColorStop(1, 'rgba(9, 11, 16, 0.62)');
+          ctx.fillStyle = rightFade;
+          ctx.fillRect(rightEdge - 80, 0, 110, viewH);
+        }
+      }
+
       hudEmit += rawDt;
       if (hudEmit > 0.06) {
         hudEmit = 0;
@@ -1247,6 +1470,7 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
           trainerMaxHp: tMaxHp,
           trainerState: tAction,
           missions: { ...missions },
+          roundIndex,
           combo,
           outcome,
           banner,
@@ -1259,6 +1483,7 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
     rafId = window.requestAnimationFrame(tick);
     return () => {
       window.cancelAnimationFrame(rafId);
+      resizeObserver.disconnect();
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('mousedown', onMouseDown);
@@ -1267,33 +1492,42 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
     };
   }, []);
 
-  const missionRows = [
-    { label: 'Land Clean Strikes', cur: hud.missions.cleanHits, goal: GOALS.cleanHits },
-    { label: 'Perfect Parry High Swings', cur: hud.missions.parries, goal: GOALS.parries },
-    { label: 'Jump Over Low Sweeps', cur: hud.missions.sweepJumps, goal: GOALS.sweepJumps },
-    { label: 'Dodge Through Thrusts', cur: hud.missions.thrustDodges, goal: GOALS.thrustDodges },
-    { label: 'Connect Full 3-Hit Combo', cur: hud.missions.fullCombo, goal: GOALS.fullCombo },
-  ];
-  const doneCount = missionRows.filter((m) => m.cur >= m.goal).length;
+  const doneCount = countCompletedMissions(hud.missions);
+  const activeRound = ROUNDS[Math.min(ROUNDS.length - 1, hud.roundIndex)];
+  const activeCur = Math.min(activeRound.goal, hud.missions[activeRound.key]);
+  const nextRound = hud.roundIndex + 1 < ROUNDS.length ? ROUNDS[hud.roundIndex + 1] : null;
 
   return (
-    <div className="flex h-screen w-screen flex-col items-center justify-between bg-[#090b10] p-3 text-[#e6e1d6]">
-      {/* Header */}
-      <div className="flex w-full max-w-[1280px] flex-wrap items-center justify-between gap-2 pb-2">
-        <div>
-          <span className="font-display text-[10px] uppercase tracking-[0.34em] text-[#ff9d5c]">
+    <div
+      ref={containerRef}
+      className="relative h-[100dvh] w-screen overflow-hidden bg-[#090b10] text-[#e6e1d6]"
+    >
+      {/* Full-Viewport Responsive Arena Canvas */}
+      <canvas
+        ref={canvasRef}
+        className="absolute inset-0 block h-full w-full cursor-crosshair"
+      />
+
+      {/* Subtle top/bottom atmospheric gradients so floating HUD stays crisp */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-[#06080d]/85 via-[#06080d]/35 to-transparent" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#06080d]/85 via-[#06080d]/30 to-transparent" />
+
+      {/* Floating Header */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex w-full flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-5 sm:py-2.5">
+        <div className="min-w-0">
+          <span className="block truncate font-display text-[9px] uppercase tracking-[0.3em] text-[#ff9d5c] sm:text-[10px] sm:tracking-[0.34em]">
             {embedded ? 'Chapter I · The Courtyard Trial' : 'Hard Sparring Trial · Isolated Demo Tab'}
           </span>
-          <h1 className="font-display text-lg tracking-[0.18em] text-[#f3ede0]">
+          <h1 className="truncate font-display text-sm tracking-[0.14em] text-[#f3ede0] drop-shadow sm:text-lg sm:tracking-[0.18em]">
             Tether vs. The Veteran Trainer
           </h1>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 sm:gap-2">
           {embedded && onReplayCutscene && (
             <button
               type="button"
               onClick={onReplayCutscene}
-              className="border border-[#f5d076]/45 bg-[#131826] px-2.5 py-1 font-display text-[10px] uppercase tracking-[0.16em] text-[#f5d076] hover:bg-[#f5d076]/15"
+              className="border border-[#f5d076]/45 bg-[#090b10]/75 px-2 py-1 font-display text-[9px] uppercase tracking-[0.14em] text-[#f5d076] backdrop-blur-[2px] hover:bg-[#f5d076]/15 sm:px-2.5 sm:text-[10px] sm:tracking-[0.16em]"
             >
               Replay Cutscene
             </button>
@@ -1302,13 +1536,13 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
             <>
               <a
                 href="./?lab=combat"
-                className="border border-[#f5d076]/45 bg-[#131826] px-2.5 py-1 font-display text-[10px] uppercase tracking-[0.16em] text-[#f5d076] hover:bg-[#f5d076]/15"
+                className="border border-[#f5d076]/45 bg-[#090b10]/75 px-2 py-1 font-display text-[9px] uppercase tracking-[0.14em] text-[#f5d076] backdrop-blur-[2px] hover:bg-[#f5d076]/15 sm:px-2.5 sm:text-[10px]"
               >
                 Prot Lab
               </a>
               <a
                 href="./?lab=trainer"
-                className="border border-[#7ea2cf]/45 bg-[#131826] px-2.5 py-1 font-display text-[10px] uppercase tracking-[0.16em] text-[#b9d4f5] hover:bg-[#1b2940]"
+                className="border border-[#7ea2cf]/45 bg-[#090b10]/75 px-2 py-1 font-display text-[9px] uppercase tracking-[0.14em] text-[#b9d4f5] backdrop-blur-[2px] hover:bg-[#1b2940] sm:px-2.5 sm:text-[10px]"
               >
                 Trainer Lab
               </a>
@@ -1317,163 +1551,194 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
           <button
             type="button"
             onClick={() => setShowKeys(true)}
-            className="border border-[#38bdf8]/55 bg-[#101c2a] px-2.5 py-1 font-display text-[10px] uppercase tracking-[0.16em] text-[#7dd3fc] hover:bg-[#17283b]"
+            className="border border-[#38bdf8]/55 bg-[#091521]/80 px-2 py-1 font-display text-[9px] uppercase tracking-[0.14em] text-[#7dd3fc] backdrop-blur-[2px] hover:bg-[#17283b] sm:px-2.5 sm:text-[10px]"
           >
             Keys
           </button>
           <button
             type="button"
             onClick={() => setShowTutorial(true)}
-            className="border border-[#f5d076]/55 bg-[#131826] px-2.5 py-1 font-display text-[10px] uppercase tracking-[0.16em] text-[#f5d076] hover:bg-[#f5d076]/15"
+            className="border border-[#f5d076]/55 bg-[#090b10]/75 px-2 py-1 font-display text-[9px] uppercase tracking-[0.14em] text-[#f5d076] backdrop-blur-[2px] hover:bg-[#f5d076]/15 sm:px-2.5 sm:text-[10px]"
           >
             ? Guide
           </button>
           <button
             type="button"
-            onClick={() => restartRef.current()}
-            className="border border-[#ff7b39]/65 bg-[#2a1813] px-3 py-1 font-display text-[10px] uppercase tracking-[0.16em] text-[#ffc4a3] hover:bg-[#3d2119]"
+            onClick={() => restartRef.current(hud.outcome === 'VICTORY')}
+            className="border border-[#ff7b39]/65 bg-[#2a1813]/85 px-2.5 py-1 font-display text-[9px] uppercase tracking-[0.14em] text-[#ffc4a3] backdrop-blur-[2px] hover:bg-[#3d2119] sm:px-3 sm:text-[10px]"
           >
-            Restart ({formatBinding(bindings.restart, true)})
+            {hud.outcome === 'VICTORY'
+              ? `Replay (${formatBinding(bindings.restart, true)})`
+              : `Retry (${formatBinding(bindings.restart, true)})`}
           </button>
           <button
             type="button"
             onClick={() => setMuted((m) => !m)}
-            className="border border-[#33405b] bg-[#0f1420] px-2.5 py-1 font-display text-[10px] uppercase tracking-[0.16em] text-[#b9c2d6]"
+            className="border border-[#33405b] bg-[#0f1420]/80 px-2 py-1 font-display text-[9px] uppercase tracking-[0.14em] text-[#b9c2d6] backdrop-blur-[2px] sm:px-2.5 sm:text-[10px]"
           >
             {muted ? 'Muted' : 'Audio'}
           </button>
         </div>
       </div>
 
-      {/* Arena Canvas + Diegetic Mission HUD */}
-      <div className="relative flex w-full max-w-[1280px] flex-1 items-center justify-center overflow-hidden border border-[#2d3852] bg-[#090b10] shadow-[0_24px_70px_rgba(0,0,0,0.88)]">
-        <canvas
-          ref={canvasRef}
-          width={CANVAS_W}
-          height={CANVAS_H}
-          className="max-h-full max-w-full cursor-crosshair object-contain"
-        />
-
-        {/* Top-Left Player Vitality & Stamina */}
-        <div className="pointer-events-none absolute left-4 top-4 flex flex-col gap-1.5 border border-[#2d3852]/85 bg-[#0a0808]/80 px-3.5 py-2.5 backdrop-blur-[2px]">
-          <div className="flex items-center gap-1.5">
-            {Array.from({ length: hud.playerMaxHp }, (_, i) => (
-              <span
-                key={i}
-                className={`h-4 w-4 rotate-45 border transition ${
-                  i < hud.playerHp
-                    ? 'border-[#fff2cc] bg-[#f5d076] shadow-[0_0_8px_rgba(245,208,118,0.8)]'
-                    : 'border-[#3a4763] bg-[#131826]/70'
-                }`}
-              />
-            ))}
-          </div>
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-display text-[9px] uppercase tracking-[0.2em] text-[#a7b2c7]">
-              Stamina
-            </span>
-            <div className="h-1.5 w-24 bg-[#1d1917]">
-              <div
-                className="h-full transition-[width] duration-75"
-                style={{
-                  width: `${hud.stamina}%`,
-                  backgroundColor: hud.stamina > 25 ? '#f5d076' : '#ff7b39',
-                }}
-              />
-            </div>
-          </div>
-          <div className="flex items-center justify-between gap-2">
+      {/* Top-Left Player Vitality & Stamina */}
+      <div className="pointer-events-none absolute left-3 top-[58px] z-10 flex flex-col gap-1 border border-[#2d3852]/85 bg-[#0a0808]/78 px-2.5 py-2 backdrop-blur-[2px] sm:left-5 sm:top-16 sm:gap-1.5 sm:px-3.5 sm:py-2.5">
+        <div className="flex items-center gap-1 sm:gap-1.5">
+          {Array.from({ length: hud.playerMaxHp }, (_, i) => (
             <span
-              className={`font-display text-[9px] uppercase tracking-[0.2em] ${
-                hud.guardBrokenFlash
-                  ? 'animate-pulse text-[#ff5a36]'
-                  : hud.defense <= 30
-                  ? 'text-[#ff9d5c]'
-                  : 'text-[#8cb8e8]'
+              key={i}
+              className={`h-3.5 w-3.5 rotate-45 border transition sm:h-4 sm:w-4 ${
+                i < hud.playerHp
+                  ? 'border-[#fff2cc] bg-[#f5d076] shadow-[0_0_8px_rgba(245,208,118,0.8)]'
+                  : 'border-[#3a4763] bg-[#131826]/70'
               }`}
-            >
-              {hud.guardBrokenFlash ? 'Broken!' : 'Defense'}
-            </span>
-            <div className="h-1.5 w-24 overflow-hidden border border-[#2d3b52] bg-[#121620]">
-              <div
-                className="h-full transition-[width] duration-75"
-                style={{
-                  width: `${hud.defense}%`,
-                  backgroundColor:
-                    hud.defense > 40
-                      ? '#60a5fa'
-                      : hud.defense > 25
-                      ? '#f59e0b'
-                      : '#ef4444',
-                  boxShadow:
-                    hud.defense > 40
-                      ? '0 0 8px rgba(96,165,250,0.45)'
-                      : hud.defense <= 25
-                      ? '0 0 10px rgba(239,68,68,0.75)'
-                      : 'none',
-                }}
-              />
-            </div>
-          </div>
+            />
+          ))}
         </div>
-
-        {/* Top-Right Fighting Missions Checklist */}
-        <div className="pointer-events-none absolute right-4 top-4 w-64 border border-[#f5d076]/40 bg-[#0b090a]/84 p-3 backdrop-blur-[2px]">
-          <div className="mb-1.5 flex items-center justify-between border-b border-[#2c2520] pb-1">
-            <span className="font-display text-[10px] uppercase tracking-[0.24em] text-[#f5d076]">
-              Trials ({doneCount}/{missionRows.length})
-            </span>
-          </div>
-          <div className="space-y-1">
-            {missionRows.map((m) => {
-              const done = m.cur >= m.goal;
-              return (
-                <div
-                  key={m.label}
-                  className="flex items-center justify-between gap-2 font-body text-sm"
-                >
-                  <span className={done ? 'line-through text-[#f5d076]/75' : 'text-[#e6e1d6]'}>
-                    {done ? '✦ ' : '○ '}
-                    {m.label}
-                  </span>
-                  <span
-                    className={`font-display text-[10px] tabular-nums ${
-                      done ? 'text-[#f5d076]' : 'text-[#ff9d5c]'
-                    }`}
-                  >
-                    {m.cur}/{m.goal}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Bottom-Center Trainer Health Bar */}
-        <div className="pointer-events-none absolute bottom-4 left-1/2 w-[56%] -translate-x-1/2">
-          <div className="mb-1 flex items-center justify-between font-display text-[10px] uppercase tracking-[0.26em]">
-            <span className="text-[#e6e1d6] drop-shadow">The Veteran Trainer</span>
-            <span className="text-[#7ea2cf]">
-              {hud.trainerState === 'STAGGER' ? 'STAGGERED — PUNISH!' : ''}
-            </span>
-          </div>
-          <div className="h-2.5 w-full overflow-hidden border border-[#7ea2cf]/55 bg-[#090b10]/90">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-display text-[8px] uppercase tracking-[0.18em] text-[#a7b2c7] sm:text-[9px] sm:tracking-[0.2em]">
+            Stamina
+          </span>
+          <div className="h-1.5 w-20 bg-[#1d1917] sm:w-24">
             <div
-              className="h-full transition-[width] duration-150"
+              className="h-full transition-[width] duration-75"
               style={{
-                width: `${Math.max(0, (hud.trainerHp / hud.trainerMaxHp) * 100)}%`,
-                background: 'linear-gradient(90deg, #2b4d78 0%, #5e8ec7 68%, #d2e4fa 100%)',
+                width: `${hud.stamina}%`,
+                backgroundColor: hud.stamina > 25 ? '#f5d076' : '#ff7b39',
               }}
             />
           </div>
         </div>
-
-        {/* Center Banner */}
-        {hud.banner && hud.outcome === 'PLAYING' && !showTutorial && (
-          <div className="pointer-events-none absolute top-[18%] font-display text-xl uppercase tracking-[0.3em] text-[#f5d076] text-gold-glow animate-fade-in-slow">
-            {hud.banner}
+        <div className="flex items-center justify-between gap-2">
+          <span
+            className={`font-display text-[8px] uppercase tracking-[0.18em] sm:text-[9px] sm:tracking-[0.2em] ${
+              hud.guardBrokenFlash
+                ? 'animate-pulse text-[#ff5a36]'
+                : hud.defense <= 30
+                ? 'text-[#ff9d5c]'
+                : 'text-[#8cb8e8]'
+            }`}
+          >
+            {hud.guardBrokenFlash ? 'Broken!' : 'Defense'}
+          </span>
+          <div className="h-1.5 w-20 overflow-hidden border border-[#2d3b52] bg-[#121620] sm:w-24">
+            <div
+              className="h-full transition-[width] duration-75"
+              style={{
+                width: `${hud.defense}%`,
+                backgroundColor:
+                  hud.defense > 40
+                    ? '#60a5fa'
+                    : hud.defense > 25
+                    ? '#f59e0b'
+                    : '#ef4444',
+                boxShadow:
+                  hud.defense > 40
+                    ? '0 0 8px rgba(96,165,250,0.45)'
+                    : hud.defense <= 25
+                    ? '0 0 10px rgba(239,68,68,0.75)'
+                    : 'none',
+              }}
+            />
           </div>
-        )}
+        </div>
+      </div>
+
+      {/* Top-Right Current Round Single Task Card (5 Separate Rounds, Saved Progress!) */}
+      <div className="pointer-events-auto absolute right-3 top-[58px] z-10 w-56 border border-[#f5d076]/45 bg-[#0b090a]/84 p-2.5 backdrop-blur-[2px] sm:right-5 sm:top-16 sm:w-72 sm:p-3.5">
+        <div className="mb-1.5 flex items-center justify-between gap-2 border-b border-[#2c2520] pb-1">
+          <span className="font-display text-[9px] uppercase tracking-[0.22em] text-[#f5d076] sm:text-[10px] sm:tracking-[0.26em]">
+            Round {activeRound.number} / {ROUNDS.length} · {activeRound.title}
+          </span>
+          {doneCount > 0 && hud.outcome === 'PLAYING' && (
+            <button
+              type="button"
+              onClick={() => restartRef.current(true)}
+              className="font-display text-[8px] uppercase tracking-[0.14em] text-[#9aa6be] underline decoration-[#9aa6be]/40 underline-offset-2 transition hover:text-[#ff9d5c] sm:text-[9px]"
+            >
+              Reset
+            </button>
+          )}
+        </div>
+
+        {/* 5 Round Pips */}
+        <div className="mb-2 flex items-center gap-1.5">
+          {ROUNDS.map((r, i) => {
+            const isSaved = hud.missions[r.key] >= r.goal;
+            const isCurrent = i === hud.roundIndex && !isSaved;
+            return (
+              <div
+                key={r.key}
+                title={`Round ${r.number}: ${r.task}`}
+                className={`h-1.5 flex-1 transition-all ${
+                  isSaved
+                    ? 'bg-[#f5d076] shadow-[0_0_8px_rgba(245,208,118,0.65)]'
+                    : isCurrent
+                    ? 'animate-pulse bg-[#ff9d5c]'
+                    : 'bg-[#252c3d]'
+                }`}
+              />
+            );
+          })}
+        </div>
+
+        {/* Active Single Objective */}
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="font-body text-sm font-semibold text-[#f3ede0] sm:text-base">
+            {activeRound.task}
+          </span>
+          <span
+            className="shrink-0 font-display text-xs font-semibold tabular-nums sm:text-sm"
+            style={{ color: activeRound.color }}
+          >
+            {activeCur}/{activeRound.goal}
+          </span>
+        </div>
+
+        {/* Objective Progress Bar */}
+        <div className="mt-1.5 h-1.5 w-full overflow-hidden bg-[#1a2030]">
+          <div
+            className="h-full transition-[width] duration-150"
+            style={{
+              width: `${(activeCur / Math.max(1, activeRound.goal)) * 100}%`,
+              backgroundColor: activeRound.color,
+            }}
+          />
+        </div>
+
+        <p className="mt-1.5 font-body text-[11px] italic leading-tight text-[#b6c0d4] sm:text-xs">
+          {activeRound.hint}
+        </p>
+        <p className="mt-1 font-display text-[8px] uppercase tracking-[0.16em] text-[#f5d076]/75 sm:text-[9px]">
+          Saved Rounds: {doneCount} / {ROUNDS.length}
+        </p>
+      </div>
+
+      {/* Bottom-Center Trainer Health Bar */}
+      <div className="pointer-events-none absolute bottom-10 left-1/2 z-10 w-[76%] max-w-2xl -translate-x-1/2 sm:bottom-11 sm:w-[54%]">
+        <div className="mb-1 flex items-center justify-between font-display text-[9px] uppercase tracking-[0.22em] sm:text-[10px] sm:tracking-[0.26em]">
+          <span className="text-[#e6e1d6] drop-shadow">The Veteran Trainer</span>
+          <span className="text-[#7ea2cf]">
+            {hud.trainerState === 'STAGGER' ? 'STAGGERED — PUNISH!' : ''}
+          </span>
+        </div>
+        <div className="h-2 w-full overflow-hidden border border-[#7ea2cf]/55 bg-[#090b10]/90 sm:h-2.5">
+          <div
+            className="h-full transition-[width] duration-150"
+            style={{
+              width: `${Math.max(0, (hud.trainerHp / hud.trainerMaxHp) * 100)}%`,
+              background: 'linear-gradient(90deg, #2b4d78 0%, #5e8ec7 68%, #d2e4fa 100%)',
+            }}
+          />
+        </div>
+      </div>
+
+      {/* Center Banner */}
+      {hud.banner && hud.outcome === 'PLAYING' && !showTutorial && (
+        <div className="pointer-events-none absolute inset-x-4 top-[22%] z-10 text-center font-display text-base uppercase tracking-[0.24em] text-[#f5d076] text-gold-glow animate-fade-in-slow sm:top-[20%] sm:text-xl sm:tracking-[0.3em]">
+          {hud.banner}
+        </div>
+      )}
 
         {/* Fight Tutorial Popup (pauses duel until dismissed!) */}
         {showTutorial && (
@@ -1550,7 +1815,7 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
                     </span>
                   </div>
                   <p className="font-body text-sm leading-snug text-[#cfd6e5]">
-                    Only drops when struck <strong>unblocked</strong> or when your Defense bar shatters to <strong>0</strong>. At 0 Health, you fall—<em>stand again</em> to retry.
+                    This trial is split into <strong>5 separate rounds</strong> (1 task per round). Once you clear a round it is <strong>saved permanently</strong> — if you fall, you only retry that round.
                   </p>
                 </div>
 
@@ -1627,13 +1892,50 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
           </div>
         )}
 
-        {/* Victory / Defeat Overlay */}
-        {hud.outcome !== 'PLAYING' && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#06080d]/82 px-6 text-center backdrop-blur-[2px] animate-fade-in-slow">
+        {/* Round Clear / Victory / Defeat Overlay */}
+        {hud.outcome === 'ROUND_CLEAR' && (
+          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#06080d]/82 px-6 text-center backdrop-blur-[2px] animate-fade-in-slow">
+            <span className="font-display text-xs uppercase tracking-[0.36em] text-[#f5d076]">
+              Round {activeRound.number} Complete · Saved
+            </span>
+            <h2 className="mt-2 font-display text-4xl tracking-[0.24em] text-[#f3ede0] text-gold-glow sm:text-5xl">
+              {activeRound.title.toUpperCase()}
+            </h2>
+            <p className="mt-3 max-w-md font-body text-xl italic text-[#cfd6e5]">
+              &ldquo;{activeRound.task}&rdquo; is saved.
+            </p>
+            {nextRound && (
+              <div className="mt-5 border border-[#f5d076]/40 bg-[#101522]/85 px-5 py-3">
+                <p className="font-display text-[10px] uppercase tracking-[0.28em] text-[#ff9d5c]">
+                  Up Next · Round {nextRound.number} of {ROUNDS.length}
+                </p>
+                <p className="mt-1 font-display text-lg tracking-[0.12em] text-[#f3ede0]">
+                  {nextRound.task} ({nextRound.goal})
+                </p>
+                <p className="mt-1 font-body text-sm italic text-[#b6c0d4]">
+                  {nextRound.hint}
+                </p>
+              </div>
+            )}
+            <p className="mt-4 font-display text-[11px] uppercase tracking-[0.24em] text-[#f5d076]/85">
+              Rounds Saved: {doneCount} / {ROUNDS.length}
+            </p>
+            <button
+              type="button"
+              onClick={() => nextRoundRef.current()}
+              className="mt-6 border border-[#f5d076] bg-[#f5d076]/20 px-8 py-3 font-display text-xs uppercase tracking-[0.3em] text-[#fff6dc] shadow-[0_0_28px_rgba(245,208,118,0.28)] transition hover:bg-[#f5d076]/30"
+            >
+              {nextRound ? `Start Round ${nextRound.number} (Enter) →` : 'Continue'}
+            </button>
+          </div>
+        )}
+
+        {(hud.outcome === 'VICTORY' || hud.outcome === 'DEFEAT') && (
+          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#06080d]/82 px-6 text-center backdrop-blur-[2px] animate-fade-in-slow">
             <span className="font-display text-xs uppercase tracking-[0.36em] text-[#f5d076]/85">
               {hud.outcome === 'VICTORY'
-                ? 'Mentor Satisfied'
-                : 'Swept Into The Dirt'}
+                ? 'All 5 Rounds Cleared'
+                : `Round ${activeRound.number} · Swept Into The Dirt`}
             </span>
             <h2 className="mt-2 font-display text-4xl tracking-[0.24em] text-[#f3ede0] text-gold-glow sm:text-5xl">
               {hud.outcome === 'VICTORY' ? 'TRIAL PASSED' : 'STAND AGAIN.'}
@@ -1644,13 +1946,23 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
                 : '"Stand again, even when the world wants you on your knees."'}
             </p>
             <p className="mt-3 font-display text-[11px] uppercase tracking-[0.24em] text-[#ff9d5c]">
-              Trials Completed: {doneCount} / {missionRows.length}
+              Rounds Saved: {doneCount} / {ROUNDS.length}
             </p>
+            {hud.outcome === 'DEFEAT' && (
+              <p className="mt-1 font-body text-base text-[#f5d076]/90">
+                {doneCount > 0
+                  ? `Completed rounds stay saved — retry Round ${activeRound.number} (${activeRound.task}).`
+                  : `Retry Round ${activeRound.number}: ${activeRound.task}.`}
+              </p>
+            )}
             <div className="mt-7 flex flex-wrap justify-center gap-3">
               {hud.outcome === 'VICTORY' && onVictoryContinue && (
                 <button
                   type="button"
-                  onClick={onVictoryContinue}
+                  onClick={() => {
+                    updateSave({ duelMissions: { ...DEFAULT_DUEL_MISSIONS } });
+                    onVictoryContinue();
+                  }}
                   className="border border-[#f5d076] bg-[#f5d076]/20 px-8 py-3 font-display text-xs uppercase tracking-[0.3em] text-[#fff6dc] shadow-[0_0_28px_rgba(245,208,118,0.28)] transition hover:bg-[#f5d076]/30"
                 >
                   Continue Cutscene →
@@ -1658,19 +1970,20 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
               )}
               <button
                 type="button"
-                onClick={() => restartRef.current()}
+                onClick={() => restartRef.current(hud.outcome === 'VICTORY')}
                 className="border border-[#f5d076]/75 bg-[#131826]/90 px-8 py-3 font-display text-xs uppercase tracking-[0.3em] text-[#f5d076] shadow-[0_0_24px_rgba(245,208,118,0.2)] transition hover:bg-[#f5d076]/20"
               >
-                Fight Again (R)
+                {hud.outcome === 'VICTORY'
+                  ? `Replay From Round 1 (${formatBinding(bindings.restart, true)})`
+                  : `Retry Round ${activeRound.number} (${formatBinding(bindings.restart, true)})`}
               </button>
             </div>
           </div>
         )}
-      </div>
 
-      {/* Dynamic Controls Legend */}
-      <div className="flex w-full max-w-[1280px] flex-wrap items-center justify-between gap-2 pt-1.5 font-display text-[10px] uppercase tracking-[0.18em] text-[#a7b2c7]">
-        <div className="flex flex-wrap gap-x-5 gap-y-1">
+      {/* Dynamic Controls Legend floating cleanly at bottom edge */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex w-full flex-wrap items-center justify-between gap-2 px-3 py-1.5 font-display text-[9px] uppercase tracking-[0.16em] text-[#a7b2c7] sm:px-5 sm:py-2 sm:text-[10px] sm:tracking-[0.18em]">
+        <div className="flex flex-wrap gap-x-4 gap-y-0.5 sm:gap-x-5">
           <span><strong className="text-[#f5d076]">{formatBinding(bindings.moveLeft)}</strong> Left</span>
           <span><strong className="text-[#f5d076]">{formatBinding(bindings.moveRight)}</strong> Right</span>
           <span><strong className="text-[#f5d076]">{formatBinding(bindings.jump)}</strong> Jump Sweep</span>
@@ -1682,14 +1995,14 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
           <button
             type="button"
             onClick={onBackToMenu}
-            className="border border-[#33405b] px-2.5 py-1 text-[10px] text-[#b9c2d6] hover:border-[#f5d076]/60 hover:text-[#f5d076]"
+            className="pointer-events-auto border border-[#33405b] bg-[#090b10]/75 px-2.5 py-0.5 text-[9px] text-[#b9c2d6] backdrop-blur-[2px] hover:border-[#f5d076]/60 hover:text-[#f5d076] sm:py-1 sm:text-[10px]"
           >
             ← Main Menu
           </button>
         ) : (
           <a
             href="./"
-            className="border border-[#33405b] px-2.5 py-1 text-[10px] text-[#b9c2d6] hover:border-[#f5d076]/60 hover:text-[#f5d076]"
+            className="pointer-events-auto border border-[#33405b] bg-[#090b10]/75 px-2.5 py-0.5 text-[9px] text-[#b9c2d6] backdrop-blur-[2px] hover:border-[#f5d076]/60 hover:text-[#f5d076] sm:py-1 sm:text-[10px]"
           >
             ← Main Game
           </a>

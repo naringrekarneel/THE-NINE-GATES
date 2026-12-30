@@ -47,7 +47,7 @@ export const App: React.FC = () => {
   }, []);
 
   return (
-    <main className="relative h-screen w-screen overflow-hidden bg-[#090b10]">
+    <main className="relative h-[100dvh] w-screen overflow-hidden bg-[#090b10]">
       {/* Title Screen */}
       {screen === 'title' && (
         <TitleScreen

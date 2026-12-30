@@ -109,7 +109,7 @@ export const CutscenePlayer: React.FC<CutscenePlayerProps> = ({
           // Gracefully proceed if video cannot load
           finishCutscene();
         }}
-        className="h-full w-full cursor-pointer object-contain"
+        className="h-full w-full cursor-pointer object-contain [@media(min-aspect-ratio:5/4)]:object-cover"
       />
 
       {/* Minimal top overlay */}

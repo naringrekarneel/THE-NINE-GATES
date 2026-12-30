@@ -65,6 +65,44 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   );
 
   const [activeIndex, setActiveIndex] = useState<number>(() => (canContinue ? 0 : 1));
+  const [viewport, setViewport] = useState<{ vw: number; vh: number }>(() => ({
+    vw: typeof window !== 'undefined' ? window.innerWidth : 1920,
+    vh: typeof window !== 'undefined' ? window.innerHeight : 1080,
+  }));
+
+  useEffect(() => {
+    const onResize = () => {
+      setViewport({ vw: window.innerWidth, vh: window.innerHeight });
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const aspect = viewport.vw / Math.max(1, viewport.vh);
+  const isPortraitLayout = aspect < 1.18;
+
+  // Compute full-bleed responsive 16:9 stage geometry for landscape devices (zero black bars, zero clipped buttons)
+  const coverW = Math.max(viewport.vw, viewport.vh * (16 / 9));
+  const coverH = coverW * (9 / 16);
+  let stageW = coverW;
+  let stageH = coverH;
+  let stageLeft = 0;
+  let stageTop = 0;
+  let maskEdges = false;
+
+  if (coverH > viewport.vh) {
+    // Wider than 16:9 (ultrawide): limit vertical zoom so title & QUIT button stay unclipped
+    stageH = Math.min(coverH, viewport.vh * 1.1);
+    stageW = stageH * (16 / 9);
+    stageLeft = (viewport.vw - stageW) * 0.5;
+    stageTop = (viewport.vh - stageH) * 0.45;
+    maskEdges = stageW < viewport.vw - 2;
+  } else if (coverW > viewport.vw) {
+    // Narrower than 16:9 (16:10, 3:2, 4:3): keep left carved stone menu buttons comfortably inside frame
+    const cropLeft = Math.min((stageW - viewport.vw) * 0.25, stageW * 0.045);
+    stageLeft = -cropLeft;
+    stageTop = 0;
+  }
 
   useEffect(() => {
     setActiveIndex(canContinue ? 0 : 1);
@@ -153,93 +191,153 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   }
 
   return (
-    <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[#06080d] text-[#e6e1d6]">
-      {/* Seamless darkened cavern bleed backdrop for non-16:9 screens */}
+    <div className="relative h-full w-full overflow-hidden bg-[#06080d] text-[#e6e1d6]">
+      {/* Seamless full-bleed cavern backdrop for extreme ultrawide / portrait screens */}
       <img
         src="./assets/menu-stickman.webp"
         alt=""
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-35 blur-2xl select-none"
+        className={`pointer-events-none absolute inset-0 h-full w-full select-none object-cover ${
+          isPortraitLayout
+            ? 'object-[70%_40%] opacity-90'
+            : 'scale-110 opacity-45 blur-xl'
+        }`}
         draggable={false}
       />
 
-      {/* Pixel-locked 16:9 stage */}
-      <div
-        className="relative overflow-hidden shadow-[0_0_90px_rgba(0,0,0,0.9)]"
-        style={{
-          width: 'min(100vw, calc(100vh * 16 / 9))',
-          height: 'min(100vh, calc(100vw * 9 / 16))',
-        }}
-      >
-        <img
-          src="./assets/menu-stickman.webp"
-          alt="The Nine Gates — Stickman Edition Menu"
-          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center select-none"
-          draggable={false}
-        />
+      {isPortraitLayout ? (
+        /* Portrait / narrow mobile & tablet full-bleed layout */
+        <div className="relative flex h-full w-full flex-col items-center justify-between px-6 py-10">
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#06080d]/85 via-[#06080d]/35 to-[#06080d]/92" />
+          <AshParticles count={18} emberRatio={0.42} />
 
-        {/* Animated auras on Awakened Warrior, ornate flaming sword, braziers & Demon Gate */}
-        <MenuAuraOverlay />
+          <div className="relative z-10 mt-4 text-center">
+            <p className="font-display text-[10px] uppercase tracking-[0.42em] text-[#f5d076]/80">
+              Stickman Edition · Prototype
+            </p>
+            <h1 className="mt-2 font-display text-4xl font-semibold tracking-[0.18em] text-[#f3ede0] text-gold-glow sm:text-5xl">
+              THE NINE GATES
+            </h1>
+          </div>
 
-        {/* Subtle drifting cavern ash */}
-        <AshParticles count={18} emberRatio={0.42} />
+          <nav
+            aria-label="Main Menu"
+            className="relative z-10 flex w-full max-w-xs flex-col gap-2.5 pb-4"
+          >
+            {menuItems.map((item, idx) => {
+              const isActive = activeIndex === idx && !item.disabled;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  disabled={item.disabled}
+                  onMouseEnter={() => {
+                    if (!item.disabled) setActiveIndex(idx);
+                  }}
+                  onClick={() => activateItem(item)}
+                  className={`relative flex w-full items-center justify-center border px-4 py-2.5 font-display text-xs font-semibold tracking-[0.16em] backdrop-blur-[3px] transition-all duration-200 focus:outline-none ${
+                    item.disabled
+                      ? 'cursor-not-allowed border-[#2c3442]/70 bg-[#0d111a]/65 text-[#6f747d]/70'
+                      : isActive
+                      ? 'border-[#ffb347]/95 bg-gradient-to-r from-[#5a3118]/85 via-[#703d1d]/80 to-[#5a3118]/85 text-[#fff5dc] shadow-[0_0_22px_rgba(255,148,42,0.45)]'
+                      : 'border-[#5a4a3a]/70 bg-[#0d111a]/78 text-[#e3dac7] hover:border-[#f5d076]/75 hover:text-[#fff5dc]'
+                  }`}
+                >
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+      ) : (
+        /* Full-bleed edge-to-edge responsive 16:9 stage for landscape devices */
+        <div
+          className="absolute overflow-hidden"
+          style={{
+            width: `${stageW}px`,
+            height: `${stageH}px`,
+            left: `${stageLeft}px`,
+            top: `${stageTop}px`,
+            ...(maskEdges
+              ? {
+                  WebkitMaskImage:
+                    'linear-gradient(to right, transparent 0%, black 7%, black 93%, transparent 100%)',
+                  maskImage:
+                    'linear-gradient(to right, transparent 0%, black 7%, black 93%, transparent 100%)',
+                }
+              : {}),
+          }}
+        >
+          <img
+            src="./assets/menu-stickman.webp"
+            alt="The Nine Gates — Stickman Edition Menu"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center select-none"
+            draggable={false}
+          />
 
-        {/* 7 Real Interactive Stone Buttons locked cleanly onto the carved plates */}
-        <nav aria-label="Main Menu">
-          {menuItems.map((item, idx) => {
-            const isActive = activeIndex === idx && !item.disabled;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                disabled={item.disabled}
-                onMouseEnter={() => {
-                  if (!item.disabled) setActiveIndex(idx);
-                }}
-                onClick={() => activateItem(item)}
-                className={`group absolute flex items-center justify-center font-display font-semibold tracking-[0.09em] transition-all duration-200 focus:outline-none ${
-                  item.disabled
-                    ? 'cursor-not-allowed text-[#6f747d]/65'
-                    : isActive
-                    ? 'border border-[#ffb347]/95 bg-gradient-to-r from-[#5a3118]/78 via-[#703d1d]/72 to-[#5a3118]/78 text-[#fff5dc] shadow-[0_0_22px_rgba(255,148,42,0.52),inset_0_0_16px_rgba(255,178,72,0.28)]'
-                    : 'text-[#e3dac7] hover:text-[#fff5dc]'
-                }`}
-                style={{
-                  left: '7.9%',
-                  width: '18.0%',
-                  top: `${item.topPct}%`,
-                  height: '4.9%',
-                  fontSize: 'clamp(0.68rem, 1.25vw, 1.12rem)',
-                  textShadow: isActive
-                    ? '0 0 12px rgba(255, 196, 88, 0.72), 0 1px 4px rgba(0, 0, 0, 0.95)'
-                    : '0 1px 4px rgba(0, 0, 0, 0.92)',
-                }}
-              >
-                {isActive && (
-                  <svg
-                    viewBox="0 0 64 20"
-                    className="pointer-events-none absolute -left-[22%] h-[68%] w-auto drop-shadow-[0_0_8px_rgba(255,176,62,0.95)] animate-subtle-pulse"
-                    aria-hidden="true"
-                  >
-                    <defs>
-                      <linearGradient id="selSword" x1="0%" y1="0%" x2="100%" y2="0%">
-                        <stop offset="0%" stopColor="#d97724" />
-                        <stop offset="55%" stopColor="#f5d076" />
-                        <stop offset="100%" stopColor="#fffdf2" />
-                      </linearGradient>
-                    </defs>
-                    <rect x="2" y="8" width="12" height="4" rx="1" fill="#c47a26" />
-                    <circle cx="3" cy="10" r="2.6" fill="#f5d076" />
-                    <rect x="14" y="3" width="3.5" height="14" rx="1" fill="#f5d076" />
-                    <polygon points="17.5,6.5 52,6.5 63,10 52,13.5 17.5,13.5" fill="url(#selSword)" />
-                  </svg>
-                )}
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-      </div>
+          {/* Animated auras on Awakened Warrior, ornate flaming sword, braziers & Demon Gate */}
+          <MenuAuraOverlay />
+
+          {/* Subtle drifting cavern ash */}
+          <AshParticles count={18} emberRatio={0.42} />
+
+          {/* 7 Real Interactive Stone Buttons locked cleanly onto the carved plates */}
+          <nav aria-label="Main Menu">
+            {menuItems.map((item, idx) => {
+              const isActive = activeIndex === idx && !item.disabled;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  disabled={item.disabled}
+                  onMouseEnter={() => {
+                    if (!item.disabled) setActiveIndex(idx);
+                  }}
+                  onClick={() => activateItem(item)}
+                  className={`group absolute flex items-center justify-center font-display font-semibold tracking-[0.09em] transition-all duration-200 focus:outline-none ${
+                    item.disabled
+                      ? 'cursor-not-allowed text-[#6f747d]/65'
+                      : isActive
+                      ? 'border border-[#ffb347]/95 bg-gradient-to-r from-[#5a3118]/78 via-[#703d1d]/72 to-[#5a3118]/78 text-[#fff5dc] shadow-[0_0_22px_rgba(255,148,42,0.52),inset_0_0_16px_rgba(255,178,72,0.28)]'
+                      : 'text-[#e3dac7] hover:text-[#fff5dc]'
+                  }`}
+                  style={{
+                    left: '7.9%',
+                    width: '18.0%',
+                    top: `${item.topPct}%`,
+                    height: '4.9%',
+                    fontSize: 'clamp(0.68rem, 1.2vw, 1.2rem)',
+                    textShadow: isActive
+                      ? '0 0 12px rgba(255, 196, 88, 0.72), 0 1px 4px rgba(0, 0, 0, 0.95)'
+                      : '0 1px 4px rgba(0, 0, 0, 0.92)',
+                  }}
+                >
+                  {isActive && (
+                    <svg
+                      viewBox="0 0 64 20"
+                      className="pointer-events-none absolute -left-[22%] h-[68%] w-auto drop-shadow-[0_0_8px_rgba(255,176,62,0.95)] animate-subtle-pulse"
+                      aria-hidden="true"
+                    >
+                      <defs>
+                        <linearGradient id="selSword" x1="0%" y1="0%" x2="100%" y2="0%">
+                          <stop offset="0%" stopColor="#d97724" />
+                          <stop offset="55%" stopColor="#f5d076" />
+                          <stop offset="100%" stopColor="#fffdf2" />
+                        </linearGradient>
+                      </defs>
+                      <rect x="2" y="8" width="12" height="4" rx="1" fill="#c47a26" />
+                      <circle cx="3" cy="10" r="2.6" fill="#f5d076" />
+                      <rect x="14" y="3" width="3.5" height="14" rx="1" fill="#f5d076" />
+                      <polygon points="17.5,6.5 52,6.5 63,10 52,13.5 17.5,13.5" fill="url(#selSword)" />
+                    </svg>
+                  )}
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+      )}
 
       {/* Audio toggle anchored cleanly to viewport corner */}
       <button

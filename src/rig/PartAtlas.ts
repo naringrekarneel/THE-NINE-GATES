@@ -791,51 +791,74 @@ export function getDemonGuardChestPart(): CachedPart {
 // ============================================================================
 
 export function getKeeperHaloPart(): CachedPart {
-  return getAtlasPart('keeper_halo_v2', 200, 184, 100, 92, (ctx) => {
-    ctx.translate(100, 92);
-    const metalGrad = ctx.createLinearGradient(-66, -58, 66, 58);
-    metalGrad.addColorStop(0, '#cfa06b');
-    metalGrad.addColorStop(0.45, '#8c5d37');
-    metalGrad.addColorStop(0.85, '#4c2c1b');
-    metalGrad.addColorStop(1, '#26150f');
+  return getAtlasPart('keeper_halo_v3', 220, 210, 110, 108, (ctx) => {
+    ctx.translate(110, 108);
+    const metalGrad = ctx.createLinearGradient(-72, -84, 72, 64);
+    metalGrad.addColorStop(0, '#d8a670');
+    metalGrad.addColorStop(0.45, '#96633c');
+    metalGrad.addColorStop(0.85, '#52301e');
+    metalGrad.addColorStop(1, '#28150f');
 
+    // Horizontal crossbar with tapered spear ends (±88px) for 4 temple bells
     ctx.fillStyle = metalGrad;
     ctx.strokeStyle = '#120806';
     ctx.lineWidth = 2.6;
     ctx.beginPath();
-    ctx.moveTo(-82, -2.5);
-    ctx.lineTo(-36, -8);
-    ctx.lineTo(36, -8);
-    ctx.lineTo(82, -2.5);
-    ctx.lineTo(80, 6);
-    ctx.lineTo(-80, 6);
+    ctx.moveTo(-92, 0);
+    ctx.lineTo(-76, -5.5);
+    ctx.lineTo(76, -5.5);
+    ctx.lineTo(92, 0);
+    ctx.lineTo(76, 5.5);
+    ctx.lineTo(-76, 5.5);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    const spikeAngles = [-2.52, -1.96, -1.16, -0.58, 0.48, 2.66];
-    spikeAngles.forEach((ang, idx) => {
-      const len = idx === 1 || idx === 2 ? 81 : 73;
+    // Inner radial spokes connecting hub to outer wheel (matching Front/Back reference!)
+    const spokeAngles = [-Math.PI * 0.5, -Math.PI * 0.72, -Math.PI * 0.28, Math.PI * 0.26, Math.PI * 0.74];
+    spokeAngles.forEach((ang) => {
       ctx.save();
       ctx.rotate(ang);
+      ctx.fillStyle = '#5c3924';
+      ctx.strokeStyle = '#120806';
+      ctx.lineWidth = 2.1;
+      ctx.fillRect(14, -3.2, 42, 6.4);
+      ctx.strokeRect(14, -3.2, 42, 6.4);
+      ctx.restore();
+    });
+
+    // Outer major spear-spikes (prominent top center vertical spear + 2 upper diagonal + bottom flare tips)
+    const majorSpikes: Array<{ ang: number; len: number; baseW: number }> = [
+      { ang: -Math.PI * 0.5, len: 92, baseW: 6.4 }, // Tall vertical center crown spear!
+      { ang: -2.14, len: 82, baseW: 5.4 }, // Upper-left spear
+      { ang: -1.0, len: 82, baseW: 5.4 }, // Upper-right spear
+      { ang: -2.58, len: 74, baseW: 4.0 }, // Mid-upper-left
+      { ang: -0.56, len: 74, baseW: 4.0 }, // Mid-upper-right
+      { ang: 2.58, len: 68, baseW: 3.8 }, // Lower-left accent spike
+      { ang: 0.56, len: 68, baseW: 3.8 }, // Lower-right accent spike
+    ];
+    majorSpikes.forEach((sp) => {
+      ctx.save();
+      ctx.rotate(sp.ang);
       ctx.fillStyle = metalGrad;
       ctx.strokeStyle = '#120806';
       ctx.lineWidth = 2.3;
       ctx.beginPath();
-      ctx.moveTo(32, -4.8);
-      ctx.lineTo(len, -1.6);
-      ctx.lineTo(len + 8, 0);
-      ctx.lineTo(len, 1.6);
-      ctx.lineTo(32, 4.8);
+      ctx.moveTo(48, -sp.baseW);
+      ctx.lineTo(sp.len - 10, -2.1);
+      ctx.lineTo(sp.len, 0);
+      ctx.lineTo(sp.len - 10, 2.1);
+      ctx.lineTo(48, sp.baseW);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
       ctx.restore();
     });
 
+    // Circular broken outer ring + intact inner ring
     const drawArc = (r: number, w: number, a0: number, a1: number) => {
       ctx.strokeStyle = '#120806';
-      ctx.lineWidth = w + 5.0;
+      ctx.lineWidth = w + 4.8;
       ctx.lineCap = 'butt';
       ctx.beginPath();
       ctx.arc(0, 0, r, a0, a1);
@@ -846,30 +869,34 @@ export function getKeeperHaloPart(): CachedPart {
       ctx.arc(0, 0, r, a0, a1);
       ctx.stroke();
     };
-    drawArc(56, 8.2, 0.16, Math.PI * 0.89);
-    drawArc(56, 8.2, Math.PI * 1.03, Math.PI * 1.42);
-    drawArc(56, 8.2, -Math.PI * 0.41, -0.06);
-    drawArc(37, 5.6, 0, Math.PI * 2);
+    // Broken notch at bottom-left / lower-right cleanly visible while keeping top crown intact
+    drawArc(58, 8.6, 0.22, Math.PI * 0.85);
+    drawArc(58, 8.6, Math.PI * 0.98, Math.PI * 2 - 0.14);
+    drawArc(36, 5.4, 0, Math.PI * 2);
+    // Hub center ring
+    drawArc(15, 4.4, 0, Math.PI * 2);
 
-    [-Math.PI * 0.58, -Math.PI * 0.41].forEach((a, idx) => {
-      const px = Math.cos(a) * 56;
-      const py = Math.sin(a) * 56;
+    // Jagged fracture tips at wheel notch
+    [0.22, Math.PI * 0.85].forEach((a, idx) => {
+      const px = Math.cos(a) * 58;
+      const py = Math.sin(a) * 58;
       ctx.fillStyle = '#5e3c26';
       ctx.strokeStyle = '#120806';
       ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.moveTo(px - 3, py - 3);
-      ctx.lineTo(px + (idx === 0 ? 6 : -6), py - 5);
-      ctx.lineTo(px + 2, py + 4);
+      ctx.lineTo(px + (idx === 0 ? 5 : -5), py - 4);
+      ctx.lineTo(px + 2, py + 5);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
     });
 
+    // Bronze rivets around wheel rim
     ctx.fillStyle = '#ebd0a2';
-    spikeAngles.forEach((a) => {
+    majorSpikes.forEach((sp) => {
       ctx.beginPath();
-      ctx.arc(Math.cos(a) * 56, Math.sin(a) * 56, 2.2, 0, Math.PI * 2);
+      ctx.arc(Math.cos(sp.ang) * 58, Math.sin(sp.ang) * 58, 2.2, 0, Math.PI * 2);
       ctx.fill();
     });
   });

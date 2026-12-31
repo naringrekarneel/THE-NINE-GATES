@@ -1,7 +1,12 @@
 import gsap from 'gsap';
 import React, { useEffect, useRef, useState } from 'react';
 import { soundSynth } from '../game/soundSynth';
-import { AshenKeeperController, AshenKeeperState } from './ashenKeeperRig';
+import {
+  AshenKeeperController,
+  AshenKeeperLocomotion,
+  AshenKeeperPoseMode,
+  AshenKeeperState,
+} from './ashenKeeperRig';
 import { drawMeteorFireball, drawMoltenCrater } from './courtyardRigs';
 
 interface LabSpark {
@@ -49,6 +54,8 @@ interface LabFireball {
 
 interface Telemetry {
   state: AshenKeeperState;
+  pose: string;
+  locomotion: AshenKeeperLocomotion;
   facing: 1 | -1;
   vx: number;
   castX: number;
@@ -59,15 +66,21 @@ interface Telemetry {
 
 const LOGICAL_W = 1280;
 const LOGICAL_H = 680;
-const GROUND_Y = 556;
-const CENTER_X = 660;
-const HOVER_Y = 524;
+const GROUND_Y = 550;
+const CENTER_X = 640;
 
 export const AshenKeeperTestLab: React.FC = () => {
+  const params = new URLSearchParams(window.location.search);
+  const initialView = params.get('view') === 'sheet' ? 'sheet' : 'single';
+  const initialBg = params.get('bg') === 'courtyard' ? 'courtyard' : 'sheet';
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const actionsRef = useRef({
-    idle: () => {},
+    setPose: (_p: AshenKeeperPoseMode) => {},
+    toggleLocomotion: () => {},
+    toggleSheetView: () => {},
+    toggleBackdrop: () => {},
     cast: () => {},
     hit: () => {},
     toggleFinalFlame: () => {},
@@ -77,6 +90,10 @@ export const AshenKeeperTestLab: React.FC = () => {
     reset: () => {},
   });
 
+  const [poseMode, setPoseMode] = useState<AshenKeeperPoseMode>('AUTO');
+  const [locomotion, setLocomotion] = useState<AshenKeeperLocomotion>('GROUND_WALK');
+  const [viewMode, setViewMode] = useState<'single' | 'sheet'>(initialView);
+  const [backdrop, setBackdrop] = useState<'sheet' | 'courtyard'>(initialBg);
   const [showBones, setShowBones] = useState(false);
   const [zoomed, setZoomed] = useState(false);
   const [patrol, setPatrol] = useState(false);
@@ -84,7 +101,9 @@ export const AshenKeeperTestLab: React.FC = () => {
   const [finalFlame, setFinalFlame] = useState(false);
   const [telemetry, setTelemetry] = useState<Telemetry>({
     state: 'IDLE',
-    facing: -1,
+    pose: 'COMBAT',
+    locomotion: 'GROUND_WALK',
+    facing: 1,
     vx: 0,
     castX: 0,
     castY: 0,
@@ -101,14 +120,36 @@ export const AshenKeeperTestLab: React.FC = () => {
     const arenaBg = new Image();
     arenaBg.src = './assets/training-arena.webp';
 
-    const keeper = new AshenKeeperController(CENTER_X, HOVER_Y, 1.38, -1);
+    // Single interactive playable Ashen Keeper
+    const keeper = new AshenKeeperController(CENTER_X, GROUND_Y, 1.38, 1);
+    keeper.locomotion = 'GROUND_WALK';
+    keeper.poseMode = 'AUTO';
+
+    // Live 4-Pose Sheet Showcase (exact Front · Side · Back · Combat Pose side-by-side)
+    const sheetKeepers: Array<{
+      rig: AshenKeeperController;
+      label: string;
+      pose: AshenKeeperPoseMode;
+      x: number;
+    }> = [
+      { rig: new AshenKeeperController(215, 512, 1.18, 1), label: 'Front', pose: 'FRONT', x: 215 },
+      { rig: new AshenKeeperController(495, 512, 1.18, 1), label: 'Side', pose: 'SIDE', x: 495 },
+      { rig: new AshenKeeperController(775, 512, 1.18, 1), label: 'Back', pose: 'BACK', x: 775 },
+      { rig: new AshenKeeperController(1055, 512, 1.18, 1), label: 'Combat Pose', pose: 'COMBAT', x: 1055 },
+    ];
+    sheetKeepers.forEach((sk) => {
+      sk.rig.poseMode = sk.pose;
+      sk.rig.locomotion = 'GROUND_WALK';
+    });
 
     const stateRef = {
+      viewMode: initialView as 'single' | 'sheet',
+      backdrop: initialBg as 'sheet' | 'courtyard',
       showBones: false,
       zoomed: false,
       zoomCur: 1.0,
       patrol: false,
-      patrolDir: -1 as 1 | -1,
+      patrolDir: 1 as 1 | -1,
       shakeTime: 0,
       shakeMag: 0,
       flashAlpha: 0,
@@ -180,7 +221,39 @@ export const AshenKeeperTestLab: React.FC = () => {
       },
     });
 
+    const setPose = (p: AshenKeeperPoseMode) => {
+      keeper.poseMode = p;
+      setPoseMode(p);
+      if (stateRef.viewMode === 'sheet') {
+        stateRef.viewMode = 'single';
+        setViewMode('single');
+      }
+    };
+
+    const toggleLocomotion = () => {
+      const next: AshenKeeperLocomotion = keeper.locomotion === 'GROUND_WALK' ? 'HOVER' : 'GROUND_WALK';
+      keeper.locomotion = next;
+      keeper.y = next === 'HOVER' ? GROUND_Y - 24 : GROUND_Y;
+      setLocomotion(next);
+    };
+
+    const toggleSheetView = () => {
+      const next = stateRef.viewMode === 'single' ? 'sheet' : 'single';
+      stateRef.viewMode = next;
+      setViewMode(next);
+    };
+
+    const toggleBackdrop = () => {
+      const next = stateRef.backdrop === 'sheet' ? 'courtyard' : 'sheet';
+      stateRef.backdrop = next;
+      setBackdrop(next);
+    };
+
     const triggerCast = () => {
+      if (stateRef.viewMode === 'sheet') {
+        stateRef.viewMode = 'single';
+        setViewMode('single');
+      }
       stateRef.patrol = false;
       setPatrol(false);
       keeper.triggerCastFireball();
@@ -189,7 +262,8 @@ export const AshenKeeperTestLab: React.FC = () => {
 
     const triggerHit = () => {
       keeper.triggerHit(keeper.facing < 0 ? 1 : -1);
-      addSparks(keeper.x, keeper.y - 170 * keeper.scale, 18, '#ffd478', 240, 110);
+      sheetKeepers.forEach((sk) => sk.rig.triggerHit(1));
+      addSparks(keeper.x, keeper.y - 165 * keeper.scale, 18, '#ffd478', 240, 110);
       stateRef.shakeTime = 0.22;
       stateRef.shakeMag = 7;
       soundSynth.playHit(true);
@@ -198,12 +272,13 @@ export const AshenKeeperTestLab: React.FC = () => {
     const toggleFinalFlame = () => {
       const next = !keeper.finalFlame;
       keeper.setFinalFlame(next);
+      sheetKeepers.forEach((sk) => sk.rig.setFinalFlame(next));
       setFinalFlame(next);
       if (next) {
-        addSparks(keeper.x, keeper.y - 190 * keeper.scale, 36, '#ff8f2e', 310, 180);
+        addSparks(keeper.x, keeper.y - 180 * keeper.scale, 36, '#ff8f2e', 310, 180);
         waves.push({
           x: keeper.x,
-          y: keeper.y - 190 * keeper.scale,
+          y: keeper.y - 180 * keeper.scale,
           r: 16,
           maxR: 250,
           life: 0,
@@ -215,6 +290,10 @@ export const AshenKeeperTestLab: React.FC = () => {
     };
 
     const togglePatrol = () => {
+      if (stateRef.viewMode === 'sheet') {
+        stateRef.viewMode = 'single';
+        setViewMode('single');
+      }
       stateRef.patrol = !stateRef.patrol;
       setPatrol(stateRef.patrol);
     };
@@ -239,17 +318,24 @@ export const AshenKeeperTestLab: React.FC = () => {
       smokes.length = 0;
       waves.length = 0;
       keeper.setFinalFlame(false);
+      sheetKeepers.forEach((sk) => {
+        sk.rig.setFinalFlame(false);
+        sk.rig.reset(sk.x, 512, 1);
+      });
       setFinalFlame(false);
       setPatrol(false);
-      keeper.reset(CENTER_X, HOVER_Y, -1);
+      keeper.poseMode = 'AUTO';
+      setPoseMode('AUTO');
+      keeper.locomotion = 'GROUND_WALK';
+      setLocomotion('GROUND_WALK');
+      keeper.reset(CENTER_X, GROUND_Y, 1);
     };
 
     actionsRef.current = {
-      idle: () => {
-        stateRef.patrol = false;
-        setPatrol(false);
-        keeper.state = keeper.finalFlame ? 'FINAL_FLAME' : 'IDLE';
-      },
+      setPose,
+      toggleLocomotion,
+      toggleSheetView,
+      toggleBackdrop,
       cast: triggerCast,
       hit: triggerHit,
       toggleFinalFlame,
@@ -263,7 +349,15 @@ export const AshenKeeperTestLab: React.FC = () => {
       const code = e.code;
       if (['ArrowLeft', 'ArrowRight', 'Space'].includes(code)) e.preventDefault();
       keys.add(code);
-      if (code === 'KeyF' || code === 'Space') triggerCast();
+      if (code === 'Digit1') setPose('FRONT');
+      else if (code === 'Digit2') setPose('SIDE');
+      else if (code === 'Digit3') setPose('BACK');
+      else if (code === 'Digit4') setPose('COMBAT');
+      else if (code === 'Digit0') setPose('AUTO');
+      else if (code === 'KeyL') toggleLocomotion();
+      else if (code === 'KeyV') toggleSheetView();
+      else if (code === 'KeyG') toggleBackdrop();
+      else if (code === 'KeyF' || code === 'Space') triggerCast();
       else if (code === 'KeyH') triggerHit();
       else if (code === 'KeyT') toggleFinalFlame();
       else if (code === 'KeyP') togglePatrol();
@@ -310,25 +404,28 @@ export const AshenKeeperTestLab: React.FC = () => {
         fpsFrames = 0;
       }
 
-      // Smooth zoom transition
-      const targetZoom = stateRef.zoomed ? 1.42 : 1.0;
+      const targetZoom = stateRef.zoomed && stateRef.viewMode === 'single' ? 1.42 : 1.0;
       stateRef.zoomCur += (targetZoom - stateRef.zoomCur) * Math.min(1, dt * 6);
 
-      // Compute horizontal movement input
-      let moveInput = 0;
-      if (keys.has('KeyA') || keys.has('ArrowLeft')) moveInput -= 1;
-      if (keys.has('KeyD') || keys.has('ArrowRight')) moveInput += 1;
-      if (moveInput !== 0 && stateRef.patrol) {
-        stateRef.patrol = false;
-        setPatrol(false);
-      } else if (stateRef.patrol && keeper.state !== 'CAST_FIREBALL') {
-        if (keeper.x < 320) stateRef.patrolDir = 1;
-        else if (keeper.x > LOGICAL_W - 320) stateRef.patrolDir = -1;
-        moveInput = stateRef.patrolDir;
-      }
+      if (stateRef.viewMode === 'sheet') {
+        sheetKeepers.forEach((sk) => sk.rig.update(dt, elapsed, 0, 0, false));
+      } else {
+        let moveInput = 0;
+        if (keys.has('KeyA') || keys.has('ArrowLeft')) moveInput -= 1;
+        if (keys.has('KeyD') || keys.has('ArrowRight')) moveInput += 1;
+        if (moveInput !== 0 && stateRef.patrol) {
+          stateRef.patrol = false;
+          setPatrol(false);
+        } else if (stateRef.patrol && keeper.state !== 'CAST_FIREBALL') {
+          if (keeper.x < 300) stateRef.patrolDir = 1;
+          else if (keeper.x > LOGICAL_W - 300) stateRef.patrolDir = -1;
+          moveInput = stateRef.patrolDir;
+        }
 
-      keeper.update(dt, elapsed, moveInput, 210, true);
-      keeper.x = Math.max(180, Math.min(LOGICAL_W - 180, keeper.x));
+        const speed = keeper.locomotion === 'GROUND_WALK' ? 175 : 225;
+        keeper.update(dt, elapsed, moveInput, speed, true);
+        keeper.x = Math.max(180, Math.min(LOGICAL_W - 180, keeper.x));
+      }
 
       // Ambient sparks while charging fireball
       const charge = keeper.getCastCharge();
@@ -400,69 +497,94 @@ export const AshenKeeperTestLab: React.FC = () => {
       // ===== RENDER =====
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = '#090b10';
+      ctx.fillStyle = stateRef.backdrop === 'sheet' ? '#0f090a' : '#090b10';
       ctx.fillRect(0, 0, viewW, viewH);
 
-      const baseScale = Math.max(viewW / LOGICAL_W, viewH / LOGICAL_H);
+      const baseScale = Math.min(viewW / LOGICAL_W, viewH / LOGICAL_H);
       const scale = baseScale * stateRef.zoomCur;
       const sx = stateRef.shakeTime > 0 ? (Math.random() - 0.5) * stateRef.shakeMag * 2 : 0;
       const sy = stateRef.shakeTime > 0 ? (Math.random() - 0.5) * stateRef.shakeMag * 1.4 : 0;
 
-      const focusX = stateRef.zoomed ? keeper.x : LOGICAL_W * 0.5;
-      const focusY = stateRef.zoomed ? keeper.y - 165 * keeper.scale : LOGICAL_H * 0.5;
+      const focusX = stateRef.zoomed && stateRef.viewMode === 'single' ? keeper.x : LOGICAL_W * 0.5;
+      const focusY = stateRef.zoomed && stateRef.viewMode === 'single' ? keeper.y - 160 * keeper.scale : LOGICAL_H * 0.5;
       ctx.translate(viewW * 0.5 - focusX * scale + sx, viewH * 0.5 - focusY * scale + sy);
       ctx.scale(scale, scale);
 
-      if (arenaBg.complete && arenaBg.naturalWidth > 0) {
+      if (stateRef.backdrop === 'courtyard' && arenaBg.complete && arenaBg.naturalWidth > 0) {
         ctx.drawImage(arenaBg, 0, 0, LOGICAL_W, LOGICAL_H);
-      }
-      // Subtle atmospheric dim so firelight, halo metal & skull ivory read cleanly
-      const dim = ctx.createRadialGradient(keeper.x, keeper.y - 180, 90, keeper.x, keeper.y - 140, 720);
-      dim.addColorStop(0, 'rgba(28, 12, 10, 0.34)');
-      dim.addColorStop(1, 'rgba(9, 10, 15, 0.72)');
-      ctx.fillStyle = dim;
-      ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+        const dim = ctx.createRadialGradient(keeper.x, keeper.y - 170, 90, keeper.x, keeper.y - 140, 720);
+        dim.addColorStop(0, 'rgba(28, 12, 10, 0.34)');
+        dim.addColorStop(1, 'rgba(9, 10, 15, 0.72)');
+        ctx.fillStyle = dim;
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+      } else {
+        // Dark burgundy-charcoal character-sheet backdrop matching CHARACTER DESIGN (STICKMAN - GAME STYLE)
+        const sbg = ctx.createRadialGradient(LOGICAL_W * 0.5, 310, 60, LOGICAL_W * 0.5, 340, 680);
+        sbg.addColorStop(0, '#1e1112');
+        sbg.addColorStop(0.6, '#130b0c');
+        sbg.addColorStop(1, '#090607');
+        ctx.fillStyle = sbg;
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
 
-      // Subtle floor reference line when bones overlay is active
-      if (stateRef.showBones) {
-        ctx.save();
-        ctx.strokeStyle = 'rgba(245, 208, 118, 0.45)';
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([8, 6]);
-        ctx.beginPath();
-        ctx.moveTo(0, GROUND_Y);
-        ctx.lineTo(LOGICAL_W, GROUND_Y);
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      if (stateRef.craterActive) {
-        drawMoltenCrater(ctx, stateRef.craterX, GROUND_Y, stateRef.craterAge, elapsed);
-      }
-
-      // Render reconstructed Ashen Keeper
-      keeper.render({ ctx, groundY: GROUND_Y, time: elapsed, showBones: stateRef.showBones });
-
-      // Debug socket labels (cast hand + lantern hand)
-      if (stateRef.showBones) {
-        ctx.save();
-        ctx.font = 'bold 11px monospace';
-        // Cast socket marker
-        ctx.strokeStyle = '#ff7b39';
+        // Framed border matching official design panel
+        ctx.strokeStyle = 'rgba(176, 122, 74, 0.38)';
         ctx.lineWidth = 2;
+        ctx.strokeRect(36, 86, LOGICAL_W - 72, 488);
+      }
+
+      if (stateRef.viewMode === 'sheet') {
+        // Subtle floor guide across 4-pose sheet panel
+        ctx.strokeStyle = 'rgba(176, 122, 74, 0.22)';
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.arc(keeper.castHandWorld.x, keeper.castHandWorld.y, 10, 0, Math.PI * 2);
+        ctx.moveTo(64, 514);
+        ctx.lineTo(LOGICAL_W - 64, 514);
         ctx.stroke();
-        ctx.fillStyle = '#ffd2a6';
-        ctx.fillText('CAST_SOCKET', keeper.castHandWorld.x - 36, keeper.castHandWorld.y - 15);
-        // Lantern socket marker
-        ctx.strokeStyle = '#f5d076';
+
+        sheetKeepers.forEach((sk) => {
+          sk.rig.render({ ctx, groundY: 514, time: elapsed, showBones: stateRef.showBones });
+          ctx.save();
+          ctx.font = '600 18px "Cinzel", Georgia, serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#e7dac8';
+          ctx.fillText(sk.label, sk.x, 550);
+          ctx.restore();
+        });
+      } else {
+        // Single interactive playable Keeper test stage
+        ctx.strokeStyle = stateRef.showBones ? 'rgba(245, 208, 118, 0.45)' : 'rgba(176, 122, 74, 0.24)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash(stateRef.showBones ? [8, 6] : []);
         ctx.beginPath();
-        ctx.arc(keeper.lanternHandWorld.x, keeper.lanternHandWorld.y, 8, 0, Math.PI * 2);
+        ctx.moveTo(70, GROUND_Y);
+        ctx.lineTo(LOGICAL_W - 70, GROUND_Y);
         ctx.stroke();
-        ctx.fillStyle = '#f5d076';
-        ctx.fillText('LANTERN_ANCHOR', keeper.lanternHandWorld.x - 44, keeper.lanternHandWorld.y - 14);
-        ctx.restore();
+        ctx.setLineDash([]);
+
+        if (stateRef.craterActive) {
+          drawMoltenCrater(ctx, stateRef.craterX, GROUND_Y, stateRef.craterAge, elapsed);
+        }
+
+        keeper.render({ ctx, groundY: GROUND_Y, time: elapsed, showBones: stateRef.showBones });
+
+        if (stateRef.showBones) {
+          ctx.save();
+          ctx.font = 'bold 11px monospace';
+          ctx.strokeStyle = '#ff7b39';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(keeper.castHandWorld.x, keeper.castHandWorld.y, 10, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = '#ffd2a6';
+          ctx.fillText('CAST_SOCKET', keeper.castHandWorld.x - 36, keeper.castHandWorld.y - 15);
+          ctx.strokeStyle = '#f5d076';
+          ctx.beginPath();
+          ctx.arc(keeper.lanternHandWorld.x, keeper.lanternHandWorld.y, 8, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = '#f5d076';
+          ctx.fillText('LANTERN_ANCHOR', keeper.lanternHandWorld.x - 44, keeper.lanternHandWorld.y - 14);
+          ctx.restore();
+        }
       }
 
       // Smoke behind fireball
@@ -512,6 +634,8 @@ export const AshenKeeperTestLab: React.FC = () => {
         lastTelemetryTs = ts;
         setTelemetry({
           state: keeper.state,
+          pose: keeper.getResolvedPose(),
+          locomotion: keeper.locomotion,
           facing: keeper.facing,
           vx: Math.round(keeper.vx),
           castX: Math.round(keeper.castHandWorld.x),
@@ -529,10 +653,11 @@ export const AshenKeeperTestLab: React.FC = () => {
       window.cancelAnimationFrame(rafId);
       ro.disconnect();
       gsap.killTweensOf(keeper);
+      sheetKeepers.forEach((sk) => gsap.killTweensOf(sk.rig));
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, []);
+  }, [initialBg, initialView]);
 
   return (
     <div className="relative h-[100dvh] w-screen overflow-hidden bg-[#090b10] text-amber-50 select-none">
@@ -542,7 +667,7 @@ export const AshenKeeperTestLab: React.FC = () => {
       <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-b from-[#090b10]/90 via-[#090b10]/55 to-transparent px-4 py-3">
         <div className="pointer-events-auto">
           <div className="text-[11px] font-semibold uppercase tracking-[0.26em] text-amber-400/90">
-            Priority 1 · Character Approval Lab
+            Character Design (Stickman - Game Style) · Interactive Lab
           </div>
           <h1 className="text-lg font-bold tracking-wide text-amber-50 drop-shadow">
             Demon I — The Ashen Keeper
@@ -551,8 +676,24 @@ export const AshenKeeperTestLab: React.FC = () => {
 
         <div className="pointer-events-auto flex flex-wrap items-center gap-2 text-xs">
           <span className="rounded border border-amber-500/30 bg-[#090b10]/75 px-2.5 py-1 font-mono text-amber-200/90">
-            {telemetry.state} · {telemetry.facing < 0 ? 'LEFT' : 'RIGHT'} · {telemetry.fps} FPS
+            {telemetry.pose} · {telemetry.state} · {telemetry.fps} FPS
           </span>
+          <button
+            onClick={() => actionsRef.current.toggleSheetView()}
+            className={`rounded border px-2.5 py-1 font-semibold transition ${
+              viewMode === 'sheet'
+                ? 'border-amber-400 bg-amber-500/30 text-amber-50'
+                : 'border-amber-500/35 bg-[#090b10]/75 text-amber-200/90 hover:border-amber-400'
+            }`}
+          >
+            {viewMode === 'sheet' ? 'View: 4-Pose Sheet (V)' : 'View: Playable (V)'}
+          </button>
+          <button
+            onClick={() => actionsRef.current.toggleBackdrop()}
+            className="rounded border border-amber-500/30 bg-[#090b10]/75 px-2.5 py-1 font-semibold text-amber-200/85 hover:border-amber-400/70"
+          >
+            BG: {backdrop === 'sheet' ? 'Sheet Dark' : 'Courtyard'} (G)
+          </button>
           <button
             onClick={() => setShowRef((v) => !v)}
             className={`rounded border px-2.5 py-1 font-semibold transition ${
@@ -567,7 +708,7 @@ export const AshenKeeperTestLab: React.FC = () => {
             href="./?lab=courtyard"
             className="rounded border border-amber-500/40 bg-[#090b10]/80 px-2.5 py-1 font-semibold text-amber-200 transition hover:bg-amber-500/20"
           >
-            Courtyard Demo →
+            Courtyard →
           </a>
           <a
             href="./"
@@ -580,9 +721,9 @@ export const AshenKeeperTestLab: React.FC = () => {
 
       {/* Optional Side-by-Side Official Reference Sheet */}
       {showRef && (
-        <aside className="fixed right-3 top-16 z-20 w-[300px] max-w-[42vw] overflow-hidden rounded-lg border border-amber-500/45 bg-[#090b10]/92 shadow-2xl">
+        <aside className="fixed right-3 top-16 z-20 w-[340px] max-w-[42vw] overflow-hidden rounded-lg border border-amber-500/45 bg-[#090b10]/94 shadow-2xl">
           <div className="flex items-center justify-between border-b border-amber-500/25 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-amber-300">
-            <span>Official Reference Sheet</span>
+            <span>Official Ashen Keeper Sheet</span>
             <button onClick={() => setShowRef(false)} className="text-amber-200/70 hover:text-amber-100">
               ✕
             </button>
@@ -593,20 +734,46 @@ export const AshenKeeperTestLab: React.FC = () => {
             className="block h-auto w-full object-contain"
           />
           <div className="px-3 py-1.5 text-[10px] text-amber-100/70">
-            charactersdesign/ashen_keeper.jpg · Check broken halo, 4 temple bells, ivory skull, X-wrap, crimson tabard & chained lantern.
+            Front · Side · Back · Combat Pose · Toggle &ldquo;View: 4-Pose Sheet (V)&rdquo; for live side-by-side comparison.
           </div>
         </aside>
       )}
 
       {/* Bottom Interactive Controls Dock */}
-      <footer className="fixed inset-x-0 bottom-0 z-20 flex flex-col items-center gap-2 bg-gradient-to-t from-[#090b10]/95 via-[#090b10]/70 to-transparent px-4 pb-3 pt-6">
-        <div className="flex flex-wrap items-center justify-center gap-2">
+      <footer className="fixed inset-x-0 bottom-0 z-20 flex flex-col items-center gap-2 bg-gradient-to-t from-[#090b10]/95 via-[#090b10]/70 to-transparent px-4 pb-3 pt-5">
+        {/* Canonical 4-Pose Selector + Auto */}
+        <div className="flex flex-wrap items-center justify-center gap-1.5">
+          {(
+            [
+              { id: 'FRONT', label: 'Front (1)' },
+              { id: 'SIDE', label: 'Side (2)' },
+              { id: 'BACK', label: 'Back (3)' },
+              { id: 'COMBAT', label: 'Combat Pose (4)' },
+              { id: 'AUTO', label: 'Auto Playable (0)' },
+            ] as const
+          ).map((p) => (
+            <button
+              key={p.id}
+              onClick={() => actionsRef.current.setPose(p.id)}
+              className={`rounded border px-3 py-1 text-xs font-semibold transition ${
+                poseMode === p.id && viewMode === 'single'
+                  ? 'border-amber-400 bg-amber-500/35 text-amber-50'
+                  : 'border-amber-500/30 bg-[#121622]/90 text-amber-200/80 hover:border-amber-400'
+              }`}
+            >
+              {p.label}
+            </button>
+          ))}
           <button
-            onClick={() => actionsRef.current.idle()}
-            className="rounded border border-amber-500/35 bg-[#121622]/90 px-3 py-1.5 text-xs font-semibold text-amber-100 transition hover:border-amber-400 hover:bg-amber-500/20"
+            onClick={() => actionsRef.current.toggleLocomotion()}
+            className="rounded border border-emerald-500/45 bg-emerald-950/50 px-3 py-1 text-xs font-semibold text-emerald-200 transition hover:border-emerald-400"
           >
-            Idle / Hover
+            Move: {locomotion === 'GROUND_WALK' ? 'Ground Walk' : 'Hover'} (L)
           </button>
+        </div>
+
+        {/* Combat & Physics Actions */}
+        <div className="flex flex-wrap items-center justify-center gap-1.5">
           <button
             onClick={() => actionsRef.current.cast()}
             className="rounded border border-orange-500/60 bg-orange-600/25 px-3 py-1.5 text-xs font-semibold text-orange-100 transition hover:bg-orange-500/40"
@@ -637,7 +804,7 @@ export const AshenKeeperTestLab: React.FC = () => {
                 : 'border-amber-500/35 bg-[#121622]/90 text-amber-100 hover:border-sky-400'
             }`}
           >
-            Patrol Drift (P): {patrol ? 'ON' : 'OFF'}
+            Walk Patrol (P): {patrol ? 'ON' : 'OFF'}
           </button>
           <button
             onClick={() => actionsRef.current.toggleBones()}
@@ -668,10 +835,10 @@ export const AshenKeeperTestLab: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-amber-100/65">
-          <span><strong className="text-amber-300">A / D</strong> or <strong className="text-amber-300">← / →</strong> Hover Drift</span>
+          <span><strong className="text-amber-300">A / D</strong> or <strong className="text-amber-300">← / →</strong> Move / Walk</span>
+          <span><strong className="text-amber-300">1–4</strong> Front/Side/Back/Combat</span>
           <span><strong className="text-amber-300">F / Space</strong> Cast Fireball</span>
-          <span><strong className="text-amber-300">H</strong> Hit Recoil</span>
-          <span><strong className="text-amber-300">T</strong> Final Flame</span>
+          <span><strong className="text-amber-300">V</strong> 4-Pose Sheet Compare</span>
           <span className="font-mono text-amber-200/70">
             vx={telemetry.vx} · cast=({telemetry.castX}, {telemetry.castY})
           </span>

@@ -354,16 +354,53 @@ export function getInkGrainPattern(ctx: CanvasRenderingContext2D): CanvasPattern
   return cachedInkPattern;
 }
 
+export type MaterialTexKind = 'cloth' | 'metal' | 'leather' | 'bone';
+
+const MATERIAL_IMAGES: Partial<Record<MaterialTexKind, HTMLImageElement>> = {};
+const MATERIAL_PATTERNS: Partial<Record<MaterialTexKind, CanvasPattern>> = {};
+
+export function getMaterialPattern(ctx: CanvasRenderingContext2D, kind: MaterialTexKind): CanvasPattern | null {
+  if (MATERIAL_PATTERNS[kind]) return MATERIAL_PATTERNS[kind]!;
+  if (typeof Image === 'undefined') return null;
+  let img = MATERIAL_IMAGES[kind];
+  if (!img) {
+    const file =
+      kind === 'cloth'
+        ? 'cloth_weave.png'
+        : kind === 'metal'
+        ? 'metal_patina.png'
+        : kind === 'leather'
+        ? 'leather_scuff.png'
+        : 'bone_grain.png';
+    img = new Image();
+    img.src = `./assets/textures/${file}`;
+    MATERIAL_IMAGES[kind] = img;
+  }
+  if (img.complete && img.naturalWidth > 0) {
+    const pat = ctx.createPattern(img, 'repeat');
+    if (pat) {
+      MATERIAL_PATTERNS[kind] = pat;
+      return pat;
+    }
+  }
+  return getInkGrainPattern(ctx);
+}
+
 export interface LimbRenderStyle {
   baseColor?: string;
+  upperColor?: string;
+  lowerColor?: string;
+  highlightColor?: string;
   outlineColor?: string;
   rimColor?: string;
   upperWidth: number;
   lowerWidth: number;
+  textureKind?: MaterialTexKind;
   wrapColor?: string;
   wrapRange?: [number, number];
   bootColor?: string;
   furTrimColor?: string;
+  kneeGuardColor?: string;
   ironBracerColor?: string;
   ironCuff?: boolean;
   wristCordColor?: string;
@@ -414,55 +451,78 @@ export function drawConnectedLimb(
   end: Vec2,
   style: LimbRenderStyle
 ): void {
-  const base = style.baseColor ?? '#141013';
+  const base = style.baseColor ?? '#1c1618';
+  const upperCol = style.upperColor ?? base;
+  const lowerCol = style.lowerColor ?? base;
+  const hiCol = style.highlightColor ?? '#342b2e';
   const rim = style.rimColor ?? 'rgba(255, 224, 186, 0.24)';
-  const outline = style.outlineColor ?? '#070506';
+  const outline = style.outlineColor ?? '#0d0908';
 
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // Upper segment (deltoid->elbow or hip->knee) with anatomical swell
-  const seg1 = traceTaperedSegment(ctx, root, mid, style.upperWidth * 1.15, style.upperWidth * 1.24, style.upperWidth * 0.86);
+  // Upper segment (deltoid->elbow or hip->knee) with anatomical muscle belly
+  const seg1 = traceTaperedSegment(ctx, root, mid, style.upperWidth * 1.18, style.upperWidth * 1.28, style.upperWidth * 0.88);
   const g1 = ctx.createLinearGradient(
     root.x - seg1.nx * style.upperWidth,
     root.y - seg1.ny * style.upperWidth,
     root.x + seg1.nx * style.upperWidth,
     root.y + seg1.ny * style.upperWidth
   );
-  g1.addColorStop(0, base);
-  g1.addColorStop(0.65, '#251e22');
-  g1.addColorStop(1, base);
+  g1.addColorStop(0, upperCol);
+  g1.addColorStop(0.55, hiCol);
+  g1.addColorStop(1, upperCol);
   ctx.fillStyle = g1;
   ctx.fill();
+  if (style.textureKind) {
+    const tex = getMaterialPattern(ctx, style.textureKind);
+    if (tex) {
+      ctx.save();
+      ctx.globalAlpha = 0.45;
+      ctx.fillStyle = tex;
+      ctx.fill();
+      ctx.restore();
+    }
+  }
   ctx.strokeStyle = outline;
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = 1.75;
   ctx.stroke();
 
-  // Joint articulation cap (elbow/knee)
-  ctx.fillStyle = base;
-  ctx.beginPath();
-  ctx.arc(mid.x, mid.y, (style.upperWidth + style.lowerWidth) * 0.29, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = 1.3;
-  ctx.stroke();
+  // Joint articulation cap or sculpted iron knee poleyn
+  if (style.kneeGuardColor) {
+    ctx.fillStyle = style.kneeGuardColor;
+    ctx.beginPath();
+    ctx.ellipse(mid.x + 1.5, mid.y, style.upperWidth * 0.56, style.upperWidth * 0.44, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = lerp(0, 1, 0.5) ? lowerCol : upperCol;
+    ctx.beginPath();
+    ctx.arc(mid.x, mid.y, (style.upperWidth + style.lowerWidth) * 0.29, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+  }
 
   // Lower segment (calf / forearm) tapering cleanly into slender wrist / ankle
-  const seg2 = traceTaperedSegment(ctx, mid, end, style.lowerWidth * 1.05, style.lowerWidth * 1.14, style.lowerWidth * 0.68);
+  const seg2 = traceTaperedSegment(ctx, mid, end, style.lowerWidth * 1.08, style.lowerWidth * 1.18, style.lowerWidth * 0.7);
   const g2 = ctx.createLinearGradient(
     mid.x - seg2.nx * style.lowerWidth,
     mid.y - seg2.ny * style.lowerWidth,
     mid.x + seg2.nx * style.lowerWidth,
     mid.y + seg2.ny * style.lowerWidth
   );
-  g2.addColorStop(0, base);
-  g2.addColorStop(0.6, '#282024');
-  g2.addColorStop(1, base);
+  g2.addColorStop(0, lowerCol);
+  g2.addColorStop(0.55, hiCol);
+  g2.addColorStop(1, lowerCol);
   ctx.fillStyle = g2;
   ctx.fill();
   ctx.strokeStyle = outline;
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = 1.7;
   ctx.stroke();
 
   // Warm directional highlight along front/upper contour
@@ -574,25 +634,19 @@ export function drawConnectedLimb(
     ctx.stroke();
   }
 
-  // Blazing fire around ankle/foot (Demon Archer)
+  // Blazing fire around ankle/foot (Demon Archer) — powered by FBM flame corona + embers
   if (style.flamingAnkle) {
     const t = style.time ?? 0;
     const f1 = Math.sin(t * 16 + end.x * 0.14) * 3.5;
     ctx.save();
-    ctx.shadowColor = '#ff6a22';
-    ctx.shadowBlur = 12;
-    ctx.fillStyle = '#ff7824';
+    ctx.globalCompositeOperation = 'lighter';
+    const g = ctx.createRadialGradient(end.x, end.y - 10, 2, end.x, end.y - 10, 22);
+    g.addColorStop(0, 'rgba(255, 240, 170, 0.92)');
+    g.addColorStop(0.45, 'rgba(255, 118, 28, 0.72)');
+    g.addColorStop(1, 'rgba(180, 24, 10, 0)');
+    ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.moveTo(end.x - 8, end.y);
-    ctx.quadraticCurveTo(end.x - 11, end.y - 17 + f1, end.x - 1, end.y - 26 + f1);
-    ctx.quadraticCurveTo(end.x + 11, end.y - 16 - f1 * 0.6, end.x + 9, end.y);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#ffe284';
-    ctx.beginPath();
-    ctx.moveTo(end.x - 4, end.y);
-    ctx.quadraticCurveTo(end.x, end.y - 14 + f1 * 0.5, end.x + 4, end.y);
-    ctx.closePath();
+    ctx.ellipse(end.x, end.y - 12 + f1 * 0.3, 14, 20, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -605,62 +659,80 @@ export function drawSculptedHand(
   ctx: CanvasRenderingContext2D,
   pos: Vec2,
   angle: number,
-  size = 4.2,
+  size = 4.6,
   clawed = false,
-  color = '#140f12'
+  color = '#b88f74'
 ): void {
   ctx.save();
   ctx.translate(pos.x, pos.y);
   ctx.rotate(angle);
   ctx.fillStyle = color;
-  ctx.strokeStyle = '#070506';
-  ctx.lineWidth = 1.3;
-  // Knuckle palm
+  ctx.strokeStyle = '#120a08';
+  ctx.lineWidth = 1.4;
   ctx.beginPath();
-  ctx.ellipse(0, 0, size * 1.15, size * 0.88, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 0, size * 1.18, size * 0.88, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
-  // Curled thumb & grip fingers
   ctx.beginPath();
-  ctx.ellipse(size * 0.55, -size * 0.72, size * 0.52, size * 0.34, 0.3, 0, Math.PI * 2);
+  ctx.ellipse(size * 0.52, -size * 0.72, size * 0.54, size * 0.36, 0.3, 0, Math.PI * 2);
   ctx.fill();
+  ctx.stroke();
   if (clawed) {
     ctx.strokeStyle = color;
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1.6;
     [-0.5, 0, 0.5].forEach((ky) => {
       ctx.beginPath();
       ctx.moveTo(size * 0.6, ky * size);
-      ctx.lineTo(size * 1.75, ky * size * 1.15);
+      ctx.lineTo(size * 1.85, ky * size * 1.18);
       ctx.stroke();
     });
   }
   ctx.restore();
 }
 
-/** Articulated planted boot/foot silhouette with proper ankle rotation */
+/** Articulated planted leather boot or clawed demon foot with proper sole & ankle rotation */
 export function drawArticulatedFoot(
   ctx: CanvasRenderingContext2D,
   ankle: Vec2,
   pitch: number,
   length: number,
   height: number,
-  color = '#0f0c0e'
+  color = '#3a271c',
+  clawed = false
 ): void {
   ctx.save();
   ctx.translate(ankle.x, ankle.y);
   ctx.rotate(pitch);
   ctx.fillStyle = color;
-  ctx.strokeStyle = '#090708';
-  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = '#0d0807';
+  ctx.lineWidth = 1.7;
   ctx.beginPath();
-  ctx.moveTo(-length * 0.28, -height * 0.55);
-  ctx.quadraticCurveTo(length * 0.15, -height * 0.8, length * 0.82, -height * 0.12);
-  ctx.quadraticCurveTo(length * 0.92, height * 0.3, length * 0.68, height * 0.35);
-  ctx.lineTo(-length * 0.3, height * 0.35);
-  ctx.quadraticCurveTo(-length * 0.42, height * 0.05, -length * 0.28, -height * 0.55);
+  ctx.moveTo(-length * 0.3, -height * 0.6);
+  ctx.quadraticCurveTo(length * 0.16, -height * 0.85, length * 0.84, -height * 0.12);
+  ctx.quadraticCurveTo(length * 0.94, height * 0.28, length * 0.68, height * 0.36);
+  ctx.lineTo(-length * 0.32, height * 0.36);
+  ctx.quadraticCurveTo(-length * 0.44, height * 0.05, -length * 0.3, -height * 0.6);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
+
+  if (clawed) {
+    ctx.fillStyle = '#bfb3a2';
+    ctx.beginPath();
+    ctx.moveTo(length * 0.72, height * 0.05);
+    ctx.lineTo(length * 1.1, height * 0.28);
+    ctx.lineTo(length * 0.68, height * 0.34);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    // Boot sole line
+    ctx.strokeStyle = 'rgba(18, 11, 7, 0.75)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(-length * 0.3, height * 0.24);
+    ctx.lineTo(length * 0.72, height * 0.24);
+    ctx.stroke();
+  }
   ctx.restore();
 }
 

@@ -1,5 +1,7 @@
 import gsap from 'gsap';
 import { drawCachedPart, getKeeperHaloPart, traceOrganicHead } from '../rig/PartAtlas';
+import { drawCastingMagicTendrils } from '../vfx/CombatEffects';
+import { webglFire } from '../vfx/WebGLFireShader';
 import {
   SpringValue,
   Vec2,
@@ -52,74 +54,6 @@ export interface AshenKeeperRenderOpts {
 
 export interface AshenKeeperCastCallbacks {
   onFireballLaunch?: (handX: number, handY: number) => void;
-}
-
-/** Organic translucent flame plume — zero heavy cartoon outline so fire feels living */
-function drawLivingFlamePlume(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  scale: number,
-  angle: number,
-  time: number,
-  intensity = 1
-): void {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(angle);
-  ctx.scale(scale, scale * (0.94 + intensity * 0.16));
-
-  const w1 = Math.sin(time * 13.5) * 6.5;
-  const w2 = Math.cos(time * 17.2) * 5;
-  const w3 = Math.sin(time * 10.6 + 1.4) * 7.5;
-
-  // Soft outer crimson-orange ember haze
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  const haze = ctx.createRadialGradient(8, -28, 4, 8, -32, 64);
-  haze.addColorStop(0, `rgba(255, 110, 28, ${0.42 * intensity})`);
-  haze.addColorStop(0.6, `rgba(200, 36, 12, ${0.2 * intensity})`);
-  haze.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = haze;
-  ctx.beginPath();
-  ctx.arc(8, -32, 64, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
-  // Outer ragged crimson flame tongues
-  ctx.fillStyle = 'rgba(218, 48, 18, 0.92)';
-  ctx.beginPath();
-  ctx.moveTo(-13, 6);
-  ctx.quadraticCurveTo(-19, -15, -7 + w2 * 0.55, -34);
-  ctx.quadraticCurveTo(-2, -20, 2 + w1 * 0.35, -26);
-  ctx.quadraticCurveTo(9, -54, 24 + w1, -76 * (0.9 + intensity * 0.12));
-  ctx.quadraticCurveTo(17, -42, 26 + w3 * 0.45, -52);
-  ctx.quadraticCurveTo(28, -22, 16, -11);
-  ctx.quadraticCurveTo(22, -2, 12, 9);
-  ctx.closePath();
-  ctx.fill();
-
-  // Bright molten orange heart
-  ctx.fillStyle = 'rgba(255, 132, 34, 0.94)';
-  ctx.beginPath();
-  ctx.moveTo(-7, 5);
-  ctx.quadraticCurveTo(-8, -14, 1 + w2 * 0.38, -24);
-  ctx.quadraticCurveTo(7, -40, 17 + w1 * 0.72, -55 * (0.9 + intensity * 0.1));
-  ctx.quadraticCurveTo(14, -28, 18 + w3 * 0.3, -32);
-  ctx.quadraticCurveTo(17, -8, 9, 6);
-  ctx.closePath();
-  ctx.fill();
-
-  // White-gold incandescent core
-  ctx.fillStyle = intensity > 1.25 ? '#fffdf2' : '#ffe484';
-  ctx.beginPath();
-  ctx.moveTo(-3, 4);
-  ctx.quadraticCurveTo(1, -14, 10 + w1 * 0.4, -31);
-  ctx.quadraticCurveTo(9, -11, 6, 4);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.restore();
 }
 
 export class AshenKeeperController {
@@ -263,37 +197,37 @@ export class AshenKeeperController {
       clamp(this.vx * 0.04, -12, 12);
     const rise = this.state === 'CAST_FIREBALL' ? -10 * this.castCharge : 0;
 
-    // Gaunt elongated anatomy (~248px tall vs 42px skull = ~5.8 heads tall!)
-    const hips: Vec2 = { x: lean * 0.3, y: -112 + hover + rise };
-    const spine: Vec2 = { x: lean * 0.65, y: -154 + hover + rise };
-    const chest: Vec2 = { x: lean, y: -194 + hover + rise };
-    const neck: Vec2 = { x: lean * 1.06, y: -208 + hover + rise };
-    const head: Vec2 = { x: lean * 1.08, y: -230 + hover + rise };
+    // Gaunt ancient ~7.4-head semi-realistic demon proportions (~276px total stature vs 37px ivory skull!)
+    const hips: Vec2 = { x: lean * 0.3, y: -124 + hover + rise };
+    const spine: Vec2 = { x: lean * 0.65, y: -168 + hover + rise };
+    const chest: Vec2 = { x: lean, y: -210 + hover + rise };
+    const neck: Vec2 = { x: lean * 1.06, y: -225 + hover + rise };
+    const head: Vec2 = { x: lean * 1.08, y: -248 + hover + rise };
 
-    // Two-bone IK for Right Casting Arm (elbow bends naturally downward-relaxed in idle, lifts cleanly for meteor cast!)
-    const rShoulder: Vec2 = { x: chest.x - 13, y: chest.y + 7 };
+    // Two-bone IK for Right Casting Arm (natural draped elbow, reaches out cleanly for meteor cast!)
+    const rShoulder: Vec2 = { x: chest.x - 15, y: chest.y + 8 };
     const idleFloat = Math.sin(time * 2.5 + 0.7) * 4.5;
     const clawTarget: Vec2 = {
-      x: chest.x - 42 + this.castThrust * 102 + this.castRaise * 18,
-      y: chest.y + 48 - this.castRaise * 84 + this.castThrust * 20 + idleFloat,
+      x: chest.x - 46 + this.castThrust * 108 + this.castRaise * 20,
+      y: chest.y + 54 - this.castRaise * 92 + this.castThrust * 22 + idleFloat,
     };
-    const rIK = solveTwoBoneIK(rShoulder, clawTarget, 34, 34, -1);
+    const rIK = solveTwoBoneIK(rShoulder, clawTarget, 38, 38, -1);
 
-    // Two-bone IK for Left Lantern Arm (natural soft downward elbow holding chained lantern CLEAR of robes!)
-    const lShoulder: Vec2 = { x: chest.x + 13, y: chest.y + 7 };
+    // Two-bone IK for Left Lantern Arm (soft downward elbow holding chained lantern CLEAR of robes!)
+    const lShoulder: Vec2 = { x: chest.x + 15, y: chest.y + 8 };
     const lTarget: Vec2 = {
-      x: chest.x + 56 - this.castThrust * 14,
-      y: chest.y + 32 + Math.sin(time * 2.1 + 0.5) * 3 - this.castCharge * 8,
+      x: chest.x + 60 - this.castThrust * 14,
+      y: chest.y + 36 + Math.sin(time * 2.1 + 0.5) * 3 - this.castCharge * 8,
     };
-    const lIK = solveTwoBoneIK(lShoulder, lTarget, 30, 30, 1);
+    const lIK = solveTwoBoneIK(lShoulder, lTarget, 34, 34, 1);
 
-    // Two-bone IK for hovering sinister slender legs
+    // Two-bone IK for hovering sinister tall legs
     const legTrail = clamp(-this.vx * 0.14 * this.facing, -18, 18);
     const lSway = Math.sin(time * 2.1) * 3.5;
-    const lHip: Vec2 = { x: hips.x + 5, y: hips.y + 2 };
-    const rHip: Vec2 = { x: hips.x - 5, y: hips.y + 2 };
-    const lLegIK = solveTwoBoneIK(lHip, { x: hips.x + 16 + legTrail, y: -14 + hover * 0.4 - lSway }, 50, 50, -1);
-    const rLegIK = solveTwoBoneIK(rHip, { x: hips.x - 18 + legTrail, y: -12 + hover * 0.4 + lSway }, 50, 50, -1);
+    const lHip: Vec2 = { x: hips.x + 6, y: hips.y + 2 };
+    const rHip: Vec2 = { x: hips.x - 6, y: hips.y + 2 };
+    const lLegIK = solveTwoBoneIK(lHip, { x: hips.x + 17 + legTrail, y: -12 + hover * 0.4 - lSway }, 56, 56, -1);
+    const rLegIK = solveTwoBoneIK(rHip, { x: hips.x - 19 + legTrail, y: -10 + hover * 0.4 + lSway }, 56, 56, -1);
 
     return {
       hover,
@@ -537,18 +471,17 @@ export class AshenKeeperController {
     ctx.translate(this.x, this.y);
     ctx.scale(this.facing * this.scale, this.scale);
 
-    // ===== BACK FLAMES RISING BEHIND SHOULDERS, BACK & HALO (react to motion!) =====
-    const flameTilt = clamp(-this.vx * 0.0022 * this.facing, -0.45, 0.45);
-    const backFlames: Array<{ x: number; y: number; s: number; a: number; tOff: number }> = [
-      { x: j.chest.x - 28, y: j.chest.y - 2, s: 0.46 + ff * 0.25, a: -0.26 + flameTilt, tOff: 0.4 },
-      { x: j.chest.x + 28, y: j.chest.y - 4, s: 0.44 + ff * 0.24, a: 0.24 + flameTilt, tOff: 1.7 },
-      { x: j.chest.x - 42, y: j.chest.y - 44, s: 0.42 + ff * 0.34, a: -0.45 + flameTilt, tOff: 2.9 },
-      { x: j.chest.x + 42, y: j.chest.y - 42, s: 0.4 + ff * 0.34, a: 0.42 + flameTilt, tOff: 4.1 },
-      { x: j.chest.x, y: j.chest.y - 72, s: 0.48 + ff * 0.4, a: 0.05 + flameTilt, tOff: 5.3 },
+    // ===== VOLUMETRIC WEBGL2 SHADER BACK FLAMES BEHIND SHOULDERS, BACK & HALO (react to motion!) =====
+    const flameWind = clamp(-this.vx * 0.0022 * this.facing, -0.45, 0.45);
+    const backFlames: Array<{ x: number; y: number; w: number; h: number; a: number; s: number }> = [
+      { x: j.chest.x - 32, y: j.chest.y + 4, w: 68, h: 112 + ff * 38, a: -0.24 + flameWind, s: 1.4 },
+      { x: j.chest.x + 32, y: j.chest.y + 2, w: 66, h: 108 + ff * 36, a: 0.22 + flameWind, s: 2.7 },
+      { x: j.chest.x - 46, y: j.chest.y - 36, w: 64, h: 118 + ff * 48, a: -0.4 + flameWind, s: 3.9 },
+      { x: j.chest.x + 46, y: j.chest.y - 34, w: 62, h: 114 + ff * 48, a: 0.38 + flameWind, s: 5.1 },
+      { x: j.chest.x, y: j.chest.y - 62, w: 78, h: 132 + ff * 56, a: 0.04 + flameWind, s: 6.3 },
     ];
     backFlames.forEach((bf) => {
-      const pulse = 0.88 + Math.sin(time * (6.2 + bf.tOff * 0.5) + bf.tOff) * 0.16;
-      drawLivingFlamePlume(ctx, bf.x, bf.y, bf.s * pulse, bf.a, time + bf.tOff, intensity);
+      webglFire.drawFirePlume(ctx, bf.x, bf.y, bf.w, bf.h, time, flameWind * 0.9, intensity, bf.s, bf.a);
     });
 
     // ===== BACK_HALO (2x HiDPI fractured stone-bronze wheel + 2 asymmetric temple bells) =====
@@ -602,11 +535,27 @@ export class AshenKeeperController {
     });
     ctx.restore();
 
-    // ===== LEG_SYSTEM (tall slender stick legs with arched demonic feet) =====
-    drawConnectedLimb(ctx, j.rHip, j.rKnee, j.rFoot, { upperWidth: 5.4, lowerWidth: 4.8, baseColor: '#0e090b' });
-    drawConnectedLimb(ctx, j.lHip, j.lKnee, j.lFoot, { upperWidth: 5.4, lowerWidth: 4.8, baseColor: '#0e090b' });
-    drawArticulatedFoot(ctx, j.rFoot, 0.16, 12, 5.5, '#0e090b');
-    drawArticulatedFoot(ctx, j.lFoot, 0.14, 12, 5.5, '#0e090b');
+    // ===== LEG_SYSTEM (muscular-draped dark cloth greaves & demonic arched boots) =====
+    drawConnectedLimb(ctx, j.rHip, j.rKnee, j.rFoot, {
+      upperWidth: 9.2,
+      lowerWidth: 6.4,
+      upperColor: '#221516',
+      lowerColor: '#120a0c',
+      highlightColor: '#3a2422',
+      textureKind: 'cloth',
+      kneeGuardColor: '#36231d',
+    });
+    drawConnectedLimb(ctx, j.lHip, j.lKnee, j.lFoot, {
+      upperWidth: 9.2,
+      lowerWidth: 6.4,
+      upperColor: '#281819',
+      lowerColor: '#140b0d',
+      highlightColor: '#422826',
+      textureKind: 'cloth',
+      kneeGuardColor: '#3d2820',
+    });
+    drawArticulatedFoot(ctx, j.rFoot, 0.16, 14, 5.8, '#120a0c', true);
+    drawArticulatedFoot(ctx, j.lFoot, 0.14, 14, 5.8, '#120a0c', true);
 
     // ===== SHREDDED BACK ROBES WITH CROSS-HATCHED FOLDS =====
     const rSw = this.robeSpring.value * 24;
@@ -655,11 +604,14 @@ export class AshenKeeperController {
       ctx.restore();
     }
 
-    // ===== RIGHT ARM (CASTING CLAWED ARM + HANGING SHREDDED SLEEVE) =====
+    // ===== RIGHT ARM (DRAPED RAG SLEEVE + CASTING CLAWED ARM) =====
     drawConnectedLimb(ctx, j.rShoulder, j.rElbow, j.rHand, {
-      upperWidth: 5.4,
-      lowerWidth: 4.6,
-      baseColor: '#160b0b',
+      upperWidth: 9.5,
+      lowerWidth: 6.2,
+      upperColor: '#2f1d1b',
+      lowerColor: '#190b0c',
+      highlightColor: '#4c2e28',
+      textureKind: 'cloth',
       rimColor: 'rgba(255, 130, 82, 0.28)',
     });
 
@@ -716,6 +668,7 @@ export class AshenKeeperController {
     });
 
     if (this.castCharge > 0.04) {
+      drawCastingMagicTendrils(ctx, 18, 0, this.castCharge, time);
       const r = 12 + this.castCharge * 42;
       ctx.save();
       ctx.shadowColor = '#ff5a22';
@@ -832,25 +785,29 @@ export class AshenKeeperController {
 
     // ===== LEFT ARM (LANTERN GRIP) =====
     drawConnectedLimb(ctx, j.lShoulder, j.lElbow, j.lHand, {
-      upperWidth: 5.8,
-      lowerWidth: 4.8,
-      baseColor: '#100a0b',
+      upperWidth: 9.5,
+      lowerWidth: 6.2,
+      upperColor: '#36211e',
+      lowerColor: '#1a0c0d',
+      highlightColor: '#56342c',
+      textureKind: 'cloth',
       rimColor: 'rgba(255, 154, 62, 0.36)',
     });
-    drawSculptedHand(ctx, j.lHand, 0.25, 4.0, true, '#2d1412');
+    drawSculptedHand(ctx, j.lHand, 0.25, 4.4, true, '#2d1412');
 
     // ===== NECK & SCULPTED SKULL MASK (organic jaw contour, cheekbones & cracked ivory!) =====
     drawConnectedLimb(ctx, j.chest, j.neck, { x: j.neck.x, y: j.neck.y - 6 }, {
-      upperWidth: 5.8,
-      lowerWidth: 5.4,
-      baseColor: '#100a0b',
+      upperWidth: 8.2,
+      lowerWidth: 7.4,
+      upperColor: '#1a0e0e',
+      lowerColor: '#140a0b',
     });
 
     ctx.save();
     ctx.translate(j.head.x, j.head.y);
 
-    // Un-outlined wispy fire rising from upper-right temple
-    drawLivingFlamePlume(ctx, 8, -14, 0.56 + ff * 0.24, 0.28, time, intensity);
+    // Volumetric shader fire rising from upper-right temple
+    webglFire.drawFirePlume(ctx, 9, -6, 44, 72 + ff * 24, time, 0.22, intensity, 4.4, 0.24);
 
     const skGrad = ctx.createRadialGradient(-6, -6, 3, 0, 0, 23);
     skGrad.addColorStop(0, '#f5ebe0');
@@ -1053,10 +1010,12 @@ export class AshenKeeperController {
       ctx.fill();
       ctx.stroke();
 
+      // Volumetric flames licking upward/outward through lantern cage openings!
+      webglFire.drawFirePlume(ctx, -7, 25, 22, 34, time + 0.8, -0.3, intensity * 0.95, 7.1, -0.35);
+      webglFire.drawFirePlume(ctx, 7, 25, 22, 34, time + 2.1, 0.3, intensity * 0.95, 8.2, 0.35);
+      webglFire.drawFirePlume(ctx, 0, 32, 24, 38, time, 0, intensity * 1.15, 9.0, 0);
       const fT = Math.sin(time * 16) * 2.5;
-      // Flames licking upward/outward through lantern cage openings!
-      drawLivingFlamePlume(ctx, -6, 20, 0.22, -0.35, time + 0.8, intensity);
-      drawLivingFlamePlume(ctx, 6, 20, 0.22, 0.35, time + 2.1, intensity);
+      void fT;
 
       ctx.fillStyle = '#fffce0';
       ctx.beginPath();

@@ -1253,6 +1253,8 @@ export function renderWalkingDemon(opts: {
   }
 }
 
+import { webglFire } from '../vfx/WebGLFireShader';
+
 /** Massive supernatural molten meteoroid launched by The Ashen Keeper! */
 export function drawMeteorFireball(
   ctx: CanvasRenderingContext2D,
@@ -1282,6 +1284,10 @@ export function drawMeteorFireball(
   ctx.closePath();
   ctx.fill();
   ctx.restore();
+
+  // Layer turbulent WebGL2 volumetric flame plumes along the meteor body & wake
+  webglFire.drawFirePlume(ctx, -20, 0, 96, 175, time, 0.35, 1.45, 3.1, -Math.PI * 0.5);
+  webglFire.drawFirePlume(ctx, 18, 0, 72, 115, time + 0.5, 0.2, 1.65, 6.2, -Math.PI * 0.5);
 
   ctx.save();
   ctx.strokeStyle = 'rgba(255, 224, 168, 0.6)';

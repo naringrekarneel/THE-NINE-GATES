@@ -16,6 +16,7 @@ import {
 import { DemonCharacterRig } from '../rig/DemonArmyRigs';
 import { HumanCharacterRig } from '../rig/HumanCastRigs';
 import { RigAction } from '../rig/Skeleton2D';
+import { drawSwordClashFlare } from '../vfx/CombatEffects';
 import { AshenKeeperController } from './ashenKeeperRig';
 import {
   DemonUnitType,
@@ -457,7 +458,7 @@ export const CourtyardBattleDemo: React.FC = () => {
     let timingZone: 'none' | 'red' | 'yellow' | 'green' = 'none';
 
     // ===== METEOR FIREBALL & PERSISTENT MOLTEN CRATER STATE =====
-    const keeper = new AshenKeeperController(KEEPER_X, KEEPER_Y, 1.04, -1);
+    const keeper = new AshenKeeperController(KEEPER_X - 18, KEEPER_Y + 6, 0.9, -1);
     let fbTimer = 0;
     let fbFlightTimer = 0;
     let fbStartX = KEEPER_X - 45;
@@ -583,6 +584,7 @@ export const CourtyardBattleDemo: React.FC = () => {
     const bloodMarks: BloodMark[] = [];
     const groundCracks: GroundCrack[] = [];
     const shockwaves: Shockwave[] = [];
+    const clashFlares: Array<{ x: number; y: number; life: number; maxLife: number; scale: number }> = [];
     const texts: FloatText[] = [];
     const arrows: ArrowProj[] = [];
 
@@ -1492,6 +1494,7 @@ export const CourtyardBattleDemo: React.FC = () => {
                       shakeTime = 0.09;
                       shakeMag = 4.5;
                       addSparks(enemy.x - enemy.facing * 24, enemy.y - 88, 16, '#93c5fd', 220);
+                      clashFlares.push({ x: enemy.x - enemy.facing * 24, y: enemy.y - 88, life: 0, maxLife: 0.24, scale: 0.9 });
                       addText(enemy.x, enemy.y - 168, 'BLOCKED!', '#93c5fd');
                       soundSynth.playShieldBlock();
                     } else {
@@ -1818,6 +1821,7 @@ export const CourtyardBattleDemo: React.FC = () => {
                       shakeTime = 0.14;
                       shakeMag = 8;
                       addSparks(px + pFacing * 34, py - 88, 24, '#fff2b5', 240);
+                      clashFlares.push({ x: px + pFacing * 34, y: py - 88, life: 0, maxLife: 0.3, scale: 1.25 });
                       addText(px, py - 160, 'PARRY!', '#ffe07d');
                       soundSynth.playHealComplete();
                     } else {
@@ -2382,6 +2386,14 @@ export const CourtyardBattleDemo: React.FC = () => {
 
       // Render real Matter.js rigid-body debris & dropped spear
       physics.render(ctx);
+      // Weapon clash flares (parry / deflect star flashes)
+      for (let i = clashFlares.length - 1; i >= 0; i--) {
+        const cf = clashFlares[i];
+        cf.life += dt;
+        const a = Math.max(0, 1 - cf.life / cf.maxLife);
+        drawSwordClashFlare(ctx, cf.x, cf.y, a, cf.scale * (1 + cf.life * 1.4));
+        if (cf.life >= cf.maxLife) clashFlares.splice(i, 1);
+      }
       // Shockwaves, sparks, debris, floating combat text
       for (const sw of shockwaves) {
         const a = Math.max(0, 1 - sw.life / sw.maxLife);

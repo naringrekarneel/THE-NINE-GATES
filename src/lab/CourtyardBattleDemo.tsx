@@ -1,3 +1,4 @@
+import gsap from 'gsap';
 import React, { useEffect, useRef, useState } from 'react';
 import { KeyBindingsEditor } from '../components/KeyBindingsEditor';
 import { soundSynth } from '../game/soundSynth';
@@ -28,10 +29,10 @@ import {
   drawMoltenCrater,
   drawSunOvalShield,
   loadCourtyardSprites,
+  renderCrispAshenKeeper,
   renderRealisticAllySprite,
-  renderRealisticAshenKeeper,
-  renderRealisticDemonSprite,
   renderRoyalDefender,
+  renderWalkingDemon,
 } from './courtyardRigs';
 import { TRAINER_POSES, renderTrainerRig } from './trainerRig';
 
@@ -436,8 +437,11 @@ export const CourtyardBattleDemo: React.FC = () => {
     // ===== ACTIVE FIELD ALLIES (Recruit A & Recruit B remain ON THE BATTLEFIELD throughout combat!) =====
     const allyA = { x: 145, vx: 0, lunge: 0, recoil: 0 };
     const allyB = { x: 102, vx: 0, lunge: 0, recoil: 0 };
+    const camState = { panX: 0 };
     let enemyRecoil = 0;
     let enemyRecoilVel = 0;
+    let enemyWalkPhase = 0;
+    let waveWalkPhase = 0;
     let guardStepCd = 0;
 
     // ===== DEFENSE STATE =====
@@ -802,6 +806,7 @@ export const CourtyardBattleDemo: React.FC = () => {
       combo = 0;
       enemyRecoil = 0;
       enemyRecoilVel = 0;
+      enemyWalkPhase = 0;
       allyA.x = 165;
       allyA.vx = 0;
       allyB.x = 108;
@@ -1131,7 +1136,16 @@ export const CourtyardBattleDemo: React.FC = () => {
       shieldBraceAnim = Math.max(0, shieldBraceAnim - dt * 3.0);
       wallStagger = Math.max(0, wallStagger - dt * 2.8);
       pSlashAlpha = Math.max(0, pSlashAlpha - dt * 4.5);
-      camPanX += (0 - camPanX) * Math.min(1, dt * 4);
+      if (phase !== 'FIREBALL') {
+        camPanX = camState.panX;
+      }
+      if (waveUnit && !waveUnit.dead) {
+        waveWalkPhase += dt * (waveUnit.type === 'guard' ? 8.2 : waveUnit.type === 'archer' ? 13 : 15.5);
+      }
+      if (enemy && enemy.state !== 'DEAD' && Math.abs(enemy.vx) > 22) {
+        const mult = enemy.def.type === 'guard' ? 0.048 : enemy.def.type === 'spearman' ? 0.052 : 0.058;
+        enemyWalkPhase += dt * Math.abs(enemy.vx) * mult;
+      }
 
       if (crater.active) {
         crater.age += dt;
@@ -1352,6 +1366,7 @@ export const CourtyardBattleDemo: React.FC = () => {
               fbActive = false;
               fbCastCharge = 0;
               fbThrowProg = 0;
+              gsap.fromTo(camState, { panX: -28 }, { panX: 0, duration: 0.75, ease: 'elastic.out(1, 0.45)' });
               wallBroken = true;
               wallSoldiersFallen = true;
               crater = { active: true, x: endX, age: 0 };
@@ -1937,19 +1952,21 @@ export const CourtyardBattleDemo: React.FC = () => {
       ctx.fillStyle = skyGlow;
       ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-      // ===== REAL, MASSIVE ILLUSTRATED DEMON I — THE ASHEN KEEPER ON FORTRESS BALCONY (NO boss bar!) =====
-      renderRealisticAshenKeeper({
+      // ===== CRISP, RAZOR-SHARP HAND-INKED DEMON I — THE ASHEN KEEPER (ZERO JPEG pixelation, NO boss bar!) =====
+      const keeperPace = phase === 'FIREBALL' ? 0 : Math.sin(elapsed * 0.55) * 32;
+      const keeperWalkPhase = phase === 'FIREBALL' ? 0 : elapsed * 3.1;
+      renderCrispAshenKeeper({
         ctx,
-        sprites,
-        x: KEEPER_X,
+        x: KEEPER_X + keeperPace,
         y: KEEPER_Y,
-        height: 318,
+        scale: 1.15,
         time: elapsed,
+        walkPhase: keeperWalkPhase,
         castCharge: fbCastCharge,
         throwProg: fbThrowProg,
       });
 
-      // SOLID 100%-OPAQUE illustrated demon army standing behind the far courtyard line (ZERO ghosting!)
+      // SOLID 100%-OPAQUE WALKING demon army standing behind the far courtyard line (REAL moving legs!)
       const armyShift = phase === 'OUTRO' ? retreatShift : 0;
       const farUnits: Array<{ type: DemonUnitType; x: number; y: number }> = [
         { type: 'spearman', x: 840, y: 518 },
@@ -1960,19 +1977,21 @@ export const CourtyardBattleDemo: React.FC = () => {
         { type: 'scout', x: 1168, y: 526 },
       ];
       farUnits.forEach((fu, i) => {
+        const patrol = phase === 'OUTRO' ? 0 : Math.sin(elapsed * (0.7 + (i % 3) * 0.25) + i * 1.4) * 18;
         ctx.save();
-        ctx.translate(fu.x + armyShift, fu.y);
+        ctx.translate(fu.x + armyShift + patrol, fu.y);
         ctx.scale(0.84, 0.84);
-        renderRealisticDemonSprite({
+        renderWalkingDemon({
           ctx,
           sprites,
           type: fu.type,
           x: 0,
           y: 0,
           facing: -1,
-          pose: phase === 'OUTRO' ? 'run' : 'idle',
+          pose: 'run',
           poseProg: 0,
           time: elapsed + i * 0.9,
+          walkPhase: elapsed * (fu.type === 'guard' ? 4.2 : fu.type === 'scout' ? 7.2 : 5.4) + i * 1.7,
           alpha: 1,
         });
         ctx.restore();
@@ -2062,6 +2081,7 @@ export const CourtyardBattleDemo: React.FC = () => {
           stagger: stag,
           spearThrust: spearThrustAnim,
           shieldBrace: shieldBraceAnim,
+          variant: 0,
         });
 
         // Tether (nervous inside the line, exact head!)
@@ -2101,6 +2121,7 @@ export const CourtyardBattleDemo: React.FC = () => {
           stagger: stag,
           spearThrust: spearThrustAnim,
           shieldBrace: shieldBraceAnim,
+          variant: 1,
         });
       } else if (phase === 'FIREBALL') {
         drawSunOvalShield(ctx, WALL_X - 60, FLOOR_Y - 12, 0.7, 0, true, -0.4);
@@ -2127,9 +2148,9 @@ export const CourtyardBattleDemo: React.FC = () => {
         ctx.restore();
       }
 
-      // Approaching / collapsing realistic illustrated defense wave enemy!
+      // Approaching / collapsing WALKING defense wave enemy!
       if (phase === 'DEFENSE' && waveUnit) {
-        renderRealisticDemonSprite({
+        renderWalkingDemon({
           ctx,
           sprites,
           type: waveUnit.type,
@@ -2139,6 +2160,7 @@ export const CourtyardBattleDemo: React.FC = () => {
           pose: waveUnit.dead ? 'dead' : 'run',
           poseProg: 0,
           time: elapsed,
+          walkPhase: waveWalkPhase,
           telegraph: !waveUnit.dead && waveUnit.x < waveUnit.rangeMax + 80 ? 'SLASH' : '',
           flash: waveUnit.flash,
           deathProg: waveUnit.deathProg,
@@ -2242,7 +2264,7 @@ export const CourtyardBattleDemo: React.FC = () => {
                 ? 'run'
                 : 'idle';
 
-            renderRealisticDemonSprite({
+            renderWalkingDemon({
               ctx,
               sprites,
               type: enemy.def.type,
@@ -2252,6 +2274,7 @@ export const CourtyardBattleDemo: React.FC = () => {
               pose: dPose,
               poseProg: Math.min(1, enemy.timer / Math.max(0.01, enemy.dur)),
               time: elapsed,
+              walkPhase: enemyWalkPhase,
               alpha: 1,
               telegraph:
                 enemy.state === 'WINDUP' || enemy.state === 'AIM'

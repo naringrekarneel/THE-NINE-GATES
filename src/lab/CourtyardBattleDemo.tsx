@@ -1,7 +1,9 @@
 import gsap from 'gsap';
 import React, { useEffect, useRef, useState } from 'react';
 import { KeyBindingsEditor } from '../components/KeyBindingsEditor';
+import { battleAudio } from '../game/battleAudio';
 import { soundSynth } from '../game/soundSynth';
+import { CourtyardPhysicsWorld } from './courtyardPhysics';
 import {
   BINDINGS_CHANGED_EVENT,
   KeyBindings,
@@ -367,7 +369,7 @@ export const CourtyardBattleDemo: React.FC = () => {
   }, [showKeys]);
 
   useEffect(() => {
-    soundSynth.setMuted(muted);
+    battleAudio.setMuted(muted);
   }, [muted]);
 
   useEffect(() => {
@@ -550,6 +552,7 @@ export const CourtyardBattleDemo: React.FC = () => {
     let retreatShift = 0;
 
     // Effects
+    const physics = new CourtyardPhysicsWorld(FLOOR_Y, LEFT_WALL, RIGHT_WALL);
     const sparks: Spark[] = [];
     const debris: Debris[] = [];
     const bloodMarks: BloodMark[] = [];
@@ -627,21 +630,7 @@ export const CourtyardBattleDemo: React.FC = () => {
     };
 
     const addWoodDebris = (x: number, y: number, count: number, stone = false) => {
-      for (let i = 0; i < count; i++) {
-        debris.push({
-          x: x + (Math.random() - 0.5) * 90,
-          y: y + (Math.random() - 0.5) * 60,
-          vx: -180 - Math.random() * 440,
-          vy: -250 - Math.random() * 390,
-          rot: Math.random() * Math.PI,
-          vrot: (Math.random() - 0.5) * 14,
-          w: 9 + Math.random() * 18,
-          h: 4 + Math.random() * 8,
-          color: stone ? (i % 2 === 0 ? '#4d413b' : '#2f2420') : Math.random() < 0.3 ? '#c49746' : '#6e4226',
-          life: 0,
-          maxLife: 1.0 + Math.random() * 0.85,
-        });
-      }
+      physics.spawnDebrisBurst(x, y, count, stone ? 'stone' : 'wood');
     };
 
     const addText = (x: number, y: number, text: string, color: string) => {
@@ -696,6 +685,7 @@ export const CourtyardBattleDemo: React.FC = () => {
       crater.age = 0;
       fireZones = [];
       droppedSpear.active = false;
+      physics.clear();
       arrows.length = 0;
       bloodMarks.length = 0;
       groundCracks.length = 0;
@@ -853,6 +843,7 @@ export const CourtyardBattleDemo: React.FC = () => {
       enemy = null;
       clearedCount = 0;
       encounterIdx = 0;
+      physics.clear();
       sparks.length = 0;
       debris.length = 0;
       bloodMarks.length = 0;
@@ -1164,6 +1155,7 @@ export const CourtyardBattleDemo: React.FC = () => {
         }
       }
 
+      physics.step(dt);
       if (hitStop > 0) {
         hitStop -= rawDt;
       } else if (dt > 0) {
@@ -1381,15 +1373,10 @@ export const CourtyardBattleDemo: React.FC = () => {
               addSmoke(endX, FLOOR_Y - 60, 16);
               addWoodDebris(WALL_X + 20, FLOOR_Y - 76, 22, false);
               addWoodDebris(endX, FLOOR_Y - 30, 18, true);
-              droppedSpear = {
-                active: true,
-                x: WALL_X - 18,
-                y: FLOOR_Y - 96,
-                vx: -230,
-                vy: -370,
-                rot: 0.4,
-                vrot: -9.5,
-              };
+              physics.spawnDroppedSpear(WALL_X - 18, FLOOR_Y - 96);
+              physics.applyRadialBlast(endX, FLOOR_Y - 12, 340, 0.045);
+              battleAudio.play('slam', endX);
+              droppedSpear.active = false;
               fireZones = [
                 { x: endX - 60, w: 120 },
                 { x: endX + 95, w: 68 },
@@ -1778,9 +1765,13 @@ export const CourtyardBattleDemo: React.FC = () => {
                   enemy.hitDone = true;
                   const isSlam = enemy.attackKind === 'SLAM';
                   if (isSlam) {
-                    groundCracks.push({ x: enemy.x + enemy.facing * 72, life: 0, maxLife: 6.5 });
-                    shockwaves.push({ x: enemy.x + enemy.facing * 72, y: FLOOR_Y - 6, r: 8, maxR: 155, color: '#ff7b39', life: 0, maxLife: 0.38 });
-                    soundSynth.playBossSlam();
+                    const sxPos = enemy.x + enemy.facing * 72;
+                    groundCracks.push({ x: sxPos, life: 0, maxLife: 6.5 });
+                    shockwaves.push({ x: sxPos, y: FLOOR_Y - 6, r: 8, maxR: 155, color: '#ff7b39', life: 0, maxLife: 0.38 });
+                    physics.spawnDebrisBurst(sxPos, FLOOR_Y - 18, 8, 'stone');
+                    physics.applyRadialBlast(sxPos, FLOOR_Y - 12, 220, 0.025);
+                    gsap.fromTo(camState, { panX: -enemy.facing * 12 }, { panX: 0, duration: 0.45, ease: 'elastic.out(1, 0.5)' });
+                    battleAudio.play('slam', sxPos);
                   }
                   if (pAction === 'DODGE') {
                     addText(px, py - 150, 'EVADED!', '#7dd3fc');
@@ -2376,6 +2367,8 @@ export const CourtyardBattleDemo: React.FC = () => {
         }
       }
 
+      // Render real Matter.js rigid-body debris & dropped spear
+      physics.render(ctx);
       // Shockwaves, sparks, debris, floating combat text
       for (const sw of shockwaves) {
         const a = Math.max(0, 1 - sw.life / sw.maxLife);
@@ -2465,6 +2458,8 @@ export const CourtyardBattleDemo: React.FC = () => {
     return () => {
       window.cancelAnimationFrame(rafId);
       ro.disconnect();
+      physics.destroy();
+      gsap.killTweensOf(camState);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('mousedown', onMouseDown);

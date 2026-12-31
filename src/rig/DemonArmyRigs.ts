@@ -18,7 +18,6 @@ import {
   drawConnectedLimb,
   drawSculptedHand,
   drawVerletRibbon,
-  fillWithInkTexture,
   lerp,
   solveTwoBoneIK,
 } from './Skeleton2D';
@@ -447,8 +446,8 @@ export class DemonCharacterRig {
       ctx.shadowBlur = 20;
     }
 
-    const legW = this.role === 'guard' ? 8.8 : this.role === 'spearman' ? 6.6 : 5.8;
-    const armW = this.role === 'guard' ? 7.8 : 5.4;
+    const legW = this.role === 'guard' ? 10.2 : this.role === 'spearman' ? 6.8 : 5.8;
+    const armW = this.role === 'guard' ? 8.8 : 5.4;
 
     // 1. Back Leg + Foot
     drawConnectedLimb(ctx, lHip, lLegIK.mid, lLegIK.end, {
@@ -656,167 +655,197 @@ export class DemonCharacterRig {
   }
 
   private drawDemonHead(ctx: CanvasRenderingContext2D, pos: Vec2, pitch: number, time: number): void {
-    const r = this.role === 'guard' ? 17.5 : this.role === 'spearman' ? 14.5 : this.role === 'archer' ? 13.5 : 15;
+    const r = this.role === 'guard' ? 18.5 : this.role === 'spearman' ? 15.0 : this.role === 'archer' ? 14.5 : 15.2;
     ctx.save();
     ctx.translate(pos.x, pos.y);
     ctx.rotate(pitch);
 
     if (this.role === 'archer') {
-      // Shaded pale face inside deep dark ragged hood + blazing curved horns + golden flame eyes!
-      ctx.fillStyle = '#221c1b';
+      // Pointed ragged charcoal cowl hood casting deep face shadow + blazing outward curved horns + bright amber-gold flame eyes!
+      ctx.fillStyle = '#241d1c';
       ctx.strokeStyle = '#0d0909';
-      ctx.lineWidth = 2.2;
-      traceOrganicHead(ctx, 0, 0, r + 3.5, r + 3.5, 0.85);
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(-r - 7, 10);
+      ctx.quadraticCurveTo(-r - 9, -r - 8, 1, -r - 12);
+      ctx.quadraticCurveTo(r + 6, -r - 5, r + 5, 2);
+      ctx.quadraticCurveTo(2, 14, -r - 7, 10);
+      ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      const fg = ctx.createRadialGradient(-2, 0, 2, 0, 0, r);
-      fg.addColorStop(0, '#eee4d5');
-      fg.addColorStop(1, '#a99987');
-      ctx.fillStyle = fg;
-      traceOrganicHead(ctx, 2, 1, r - 2.5, r - 1.5, 0.82);
+      // Deep dark face recess & subtle pale chin edge
+      ctx.fillStyle = '#140e0d';
+      ctx.beginPath();
+      ctx.ellipse(2, 1.5, r * 0.72, r * 0.76, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#cbbcad';
+      ctx.beginPath();
+      ctx.arc(3, 5, r * 0.48, 0.1, Math.PI - 0.1);
       ctx.fill();
 
-      // Pointed dark hood silhouette overhanging brow
+      // Hood brim shadow across upper forehead
+      ctx.fillStyle = '#2d2422';
       ctx.beginPath();
-      ctx.moveTo(-r - 5, 4);
-      ctx.quadraticCurveTo(-r - 8, -r - 8, 2, -r - 10);
-      ctx.quadraticCurveTo(r + 6, -r - 4, r + 3, -1);
-      ctx.quadraticCurveTo(2, -7, -r + 2, 10);
+      ctx.moveTo(-r - 5, 3);
+      ctx.quadraticCurveTo(3, -10, r + 5, -1);
+      ctx.lineTo(2, -r - 10);
       ctx.closePath();
-      fillWithInkTexture(ctx, '#2c2422', '#0d0909', 2.2, 0.7);
+      ctx.fill();
+      ctx.stroke();
 
-      // Blazing molten orange horns piercing through hood!
-      [-5, 6].forEach((hx, idx) => {
+      // Outward sweeping blazing molten horns piercing through hood!
+      [-1, 1].forEach((side) => {
+        const bx = side < 0 ? -4 : 6;
         ctx.save();
         ctx.shadowColor = '#ff5a22';
         ctx.shadowBlur = 14;
-        const hg = ctx.createLinearGradient(hx, -r, hx, -r - 20);
+        const hg = ctx.createLinearGradient(bx, -r + 4, bx + side * 14, -r - 20);
         hg.addColorStop(0, '#c22e14');
-        hg.addColorStop(0.6, '#ff7b28');
+        hg.addColorStop(0.55, '#ff7b28');
         hg.addColorStop(1, '#ffe484');
         ctx.fillStyle = hg;
+        ctx.strokeStyle = '#380b06';
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.moveTo(hx - 3.5, -r + 2);
-        ctx.quadraticCurveTo(hx + (idx === 0 ? -7 : 7), -r - 13, hx + (idx === 0 ? -3 : 6), -r - 21 + Math.sin(time * 12 + idx) * 2);
-        ctx.quadraticCurveTo(hx + 3, -r - 10, hx + 3.5, -r + 2);
+        ctx.moveTo(bx - 3.5, -r + 4);
+        ctx.quadraticCurveTo(bx + side * 15, -r - 4, bx + side * 11, -r - 21 + Math.sin(time * 12 + side) * 2);
+        ctx.quadraticCurveTo(bx + side * 5, -r - 8, bx + 3.5, -r + 4);
         ctx.closePath();
         ctx.fill();
+        ctx.stroke();
         ctx.restore();
       });
 
-      // Glowing golden-orange flame eyes!
+      // Fierce golden-orange flame eyes staring from the shadowed hood!
       ctx.save();
       ctx.shadowColor = '#ff8c26';
       ctx.shadowBlur = 14;
       ctx.fillStyle = '#ff9836';
       ctx.beginPath();
-      ctx.ellipse(3, 0, 4.2, 2.8, 0.25, 0, Math.PI * 2);
-      ctx.ellipse(10.5, 0, 4.2, 2.8, -0.25, 0, Math.PI * 2);
+      ctx.ellipse(3, 0, 4.5, 2.8, 0.28, 0, Math.PI * 2);
+      ctx.ellipse(11, 0, 4.5, 2.8, -0.28, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#fff5b8';
+      ctx.fillStyle = '#fff8c8';
       ctx.beginPath();
-      ctx.arc(3.5, 0, 1.5, 0, Math.PI * 2);
-      ctx.arc(10.5, 0, 1.5, 0, Math.PI * 2);
+      ctx.arc(3.5, 0, 1.6, 0, Math.PI * 2);
+      ctx.arc(11, 0, 1.6, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
       ctx.restore();
       return;
     }
 
-    // Sculpted organic bone skull with cheekbones, brow ridge, cracks & fangs!
-    const sg = ctx.createRadialGradient(-4, -4, 3, 0, 0, r + 2);
-    sg.addColorStop(0, '#f5eee4');
-    sg.addColorStop(0.75, '#ddd1c2');
-    sg.addColorStop(1, '#a69684');
-    ctx.fillStyle = sg;
-    ctx.strokeStyle = '#150f0d';
-    ctx.lineWidth = 2.4;
-    traceOrganicHead(ctx, 0, 0, r * 0.96, r * 1.04, 0.78);
+    // Cel-shaded pale bone skull with bold #140d0a outline & crescent cheek shadow!
+    ctx.fillStyle = '#eee4d7';
+    ctx.strokeStyle = '#140d0a';
+    ctx.lineWidth = 2.6;
+    traceOrganicHead(ctx, 0, 0, r * (this.role === 'guard' ? 1.06 : 0.96), r * 1.02, this.role === 'guard' ? 0.9 : 0.78);
     ctx.fill();
-    ctx.stroke();
-
-    // Fine skull cracks & brow crease
-    ctx.strokeStyle = 'rgba(42, 26, 20, 0.5)';
-    ctx.lineWidth = 1.2;
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(122, 102, 86, 0.3)';
     ctx.beginPath();
-    ctx.moveTo(-6, -r * 0.72);
-    ctx.lineTo(-2, -r * 0.35);
-    ctx.moveTo(4, -5.5);
-    ctx.lineTo(7, -3.5);
-    ctx.lineTo(10, -5.5);
+    ctx.ellipse(-r * 0.55, r * 0.1, r * 0.65, r * 1.06, 0.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
     ctx.stroke();
 
-    // Curved Horns
-    const hornLen = this.role === 'guard' ? 24 : 14;
-    const hornW = this.role === 'guard' ? 6.2 : 3.8;
+    // Sweeping outward crescent bull/demon horns (NEVER straight rabbit ears!)
+    const hornReachX = this.role === 'guard' ? 28 : this.role === 'spearman' ? 18 : 16;
+    const hornPeakY = this.role === 'guard' ? 26 : 16;
+    const hornBaseW = this.role === 'guard' ? 7.5 : 4.4;
     [-1, 1].forEach((side) => {
-      ctx.fillStyle = '#8b7766';
-      ctx.strokeStyle = '#150f0d';
-      ctx.lineWidth = 1.8;
+      ctx.fillStyle = this.role === 'spearman' ? '#7b6f66' : '#9c8774';
+      ctx.strokeStyle = '#140d0a';
+      ctx.lineWidth = 2.1;
+      const rootX = side * (r * 0.62);
+      const rootY = -r * 0.56;
+      const tipX = side * (r * 0.55 + hornReachX * 0.58);
+      const tipY = -r - hornPeakY;
       ctx.beginPath();
-      ctx.moveTo(side * (r * 0.45), -r * 0.72);
-      ctx.quadraticCurveTo(side * (r * 0.95 + hornLen * 0.5), -r - hornLen * 0.4, side * (r * 0.8 + hornLen * 0.45), -r - hornLen);
-      ctx.quadraticCurveTo(side * (r * 0.45), -r - hornLen * 0.2, side * (r * 0.45 - hornW), -r * 0.68);
+      ctx.moveTo(rootX - side * 2, rootY);
+      ctx.quadraticCurveTo(rootX + side * hornReachX, rootY - 2, tipX, tipY);
+      ctx.quadraticCurveTo(rootX + side * (hornReachX * 0.45), rootY - hornBaseW - 4, rootX - side * hornBaseW * 0.5, rootY - hornBaseW);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
     });
 
     if (this.role === 'spearman') {
-      // Riveted iron nasal/Viking helmet over skull
-      const hg = ctx.createLinearGradient(-r, -r - 4, r, 0);
-      hg.addColorStop(0, '#9099a6');
-      hg.addColorStop(1, '#48505c');
+      // Heavy riveted iron Spangenhelm covering entire brow with thick rim & nasal bar
+      ctx.fillStyle = '#6f7885';
+      ctx.strokeStyle = '#12151a';
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.arc(0, -1, r + 1.5, Math.PI, 0, false);
+      ctx.arc(0, -1.5, r + 2.2, Math.PI * 1.02, -0.02, false);
       ctx.closePath();
-      fillWithInkTexture(ctx, hg, '#14171c', 2.2, 0.4);
-      ctx.fillStyle = '#5e6673';
-      ctx.fillRect(4, -2, 3.6, 11);
-      ctx.strokeRect(4, -2, 3.6, 11);
+      ctx.fill();
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = 'rgba(18, 22, 30, 0.36)';
+      ctx.fillRect(-r - 4, -r - 6, r, r + 8);
+      ctx.restore();
+      ctx.stroke();
+
+      ctx.fillStyle = '#4c535f';
+      ctx.fillRect(-r - 2.5, -4, (r + 2.5) * 2, 4.5);
+      ctx.strokeRect(-r - 2.5, -4, (r + 2.5) * 2, 4.5);
+      ctx.fillStyle = '#68707d';
+      ctx.fillRect(4.5, -2.5, 3.8, 11.5);
+      ctx.strokeRect(4.5, -2.5, 3.8, 11.5);
     }
+
+    // Angry brows & brow veins on Guard
+    ctx.strokeStyle = '#140d0a';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(0, -3.5);
+    ctx.lineTo(6.5, -1.2);
+    ctx.moveTo(8, -1.2);
+    ctx.lineTo(13.5, -3.5);
+    ctx.stroke();
 
     // Glowing Crimson Demon Eyes
     ctx.fillStyle = '#1a0808';
     ctx.beginPath();
-    ctx.ellipse(2.5, 1, 4.4, 2.8, 0.25, 0, Math.PI * 2);
-    ctx.ellipse(10.5, 1, 4.4, 2.8, -0.25, 0, Math.PI * 2);
+    ctx.ellipse(3, 1.5, 4.6, 2.8, 0.25, 0, Math.PI * 2);
+    ctx.ellipse(11, 1.5, 4.6, 2.8, -0.25, 0, Math.PI * 2);
     ctx.fill();
     ctx.save();
     ctx.shadowColor = '#ff2e1a';
     ctx.shadowBlur = 10;
     ctx.fillStyle = '#ff3b22';
     ctx.beginPath();
-    ctx.ellipse(2.5, 1, 2.8, 1.8, 0.25, 0, Math.PI * 2);
-    ctx.ellipse(10.5, 1, 2.8, 1.8, -0.25, 0, Math.PI * 2);
+    ctx.ellipse(3, 1.5, 3.0, 1.8, 0.25, 0, Math.PI * 2);
+    ctx.ellipse(11, 1.5, 3.0, 1.8, -0.25, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
     // Jagged fang mouth (Scout & Guard!)
     if (this.role === 'scout' || this.role === 'alpha_scout' || this.role === 'guard') {
       ctx.fillStyle = '#1e0e0d';
-      ctx.strokeStyle = '#150c0a';
-      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = '#140b09';
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.roundRect(1, 6.5, 11, 5.5, 2);
+      ctx.roundRect(1, 7, 12.5, 6, 2);
       ctx.fill();
+      ctx.stroke();
       ctx.fillStyle = '#f5eee4';
-      // Protruding tusks/teeth
-      [2.5, 6.5, 9.5].forEach((tx) => {
+      [3, 7, 11].forEach((tx, idx) => {
         ctx.beginPath();
-        ctx.moveTo(tx - 1.5, 12);
-        ctx.lineTo(tx, 7.5);
-        ctx.lineTo(tx + 1.5, 12);
+        ctx.moveTo(tx - 1.8, 13);
+        ctx.lineTo(tx, this.role === 'guard' && idx !== 1 ? 6.5 : 8);
+        ctx.lineTo(tx + 1.8, 13);
         ctx.closePath();
         ctx.fill();
       });
     } else {
-      ctx.strokeStyle = '#1a0f0d';
-      ctx.lineWidth = 1.9;
+      ctx.strokeStyle = '#140b09';
+      ctx.lineWidth = 2.0;
       ctx.beginPath();
-      ctx.moveTo(2, 8);
-      ctx.lineTo(10, 8);
+      ctx.moveTo(2.5, 8.5);
+      ctx.lineTo(10.5, 8.5);
       ctx.stroke();
     }
 

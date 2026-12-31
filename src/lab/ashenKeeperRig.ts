@@ -572,8 +572,8 @@ export class AshenKeeperController {
 
     drawCachedPart(ctx, getKeeperHaloPart(), 0, 0);
 
-    // TWO hanging weathered bronze temple bells
-    [-70, 70].forEach((bx, idx) => {
+    // TWO hanging weathered bronze temple bells aligned cleanly to crossbar ends (±74)
+    [-74, 74].forEach((bx, idx) => {
       ctx.save();
       ctx.translate(bx, 3);
       ctx.rotate(this.bellSprings[idx].value);
@@ -763,14 +763,14 @@ export class AshenKeeperController {
     ctx.lineTo(j.hips.x - 8.5, j.hips.y - 6);
     ctx.stroke();
 
-    // Draped ragged cowl across collarbones
+    // Draped ragged shoulder mantle covering upper shoulder joints smoothly!
     ctx.beginPath();
-    ctx.moveTo(j.chest.x - 20, j.chest.y + 3);
-    ctx.quadraticCurveTo(j.chest.x, j.chest.y + 21, j.chest.x + 20, j.chest.y + 3);
-    ctx.lineTo(j.chest.x + 15, j.chest.y - 7);
-    ctx.lineTo(j.chest.x - 15, j.chest.y - 7);
+    ctx.moveTo(j.chest.x - 24, j.chest.y + 7);
+    ctx.quadraticCurveTo(j.chest.x, j.chest.y + 24, j.chest.x + 24, j.chest.y + 7);
+    ctx.lineTo(j.chest.x + 17, j.chest.y - 7);
+    ctx.lineTo(j.chest.x - 17, j.chest.y - 7);
     ctx.closePath();
-    fillWithInkTexture(ctx, '#47302c', '#100809', 2.2, 0.6);
+    fillWithInkTexture(ctx, '#47302c', '#100809', 2.4, 0.55);
 
     // Crimson vertical tabard hanging from belt with glowing diamond rune
     const tabGrad = ctx.createLinearGradient(j.hips.x, j.hips.y, j.hips.x, j.hips.y + 54);

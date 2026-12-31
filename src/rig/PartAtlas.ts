@@ -1,21 +1,17 @@
 /**
- * 2x HiDPI PAINTERLY MODULAR ARTWORK ATLAS (Zero flat basic circles/rectangles!)
- * Pre-renders richly illustrated dark-fantasy modular body components (heads, helmets,
- * hoods, skulls, cuirasses, ribcages, pauldrons, shields, weapons & weathered halo rings)
- * onto offscreen 2x canvases with:
- * - Sculpted organic anatomical contours (jawlines, cheekbones, brow ridges, bevels)
- * - Painterly ambient occlusion, core shadows & firelight rim highlights
- * - Fine ink cross-hatching, rivets, hammer dents, fabric creases, bone cracks & wood grain
- *
- * Rendered at 0.01ms per part via drawImage onto live Skeleton2D joints!
+ * 2x HiDPI PAINTERLY MODULAR ARTWORK ATLAS
+ * Matched directly to the established game style across charactersdesign/* and assets/* storyboards:
+ * - Bold, confident #120c0a ink contours (2.4px - 3.0px)
+ * - Crisp 2-tone cel-shaded highlights + crescent shadow planes
+ * - Authentic stitched tears, hammered rivets, armor plate bevels, skulls & tattered fabrics
  */
 
 export interface CachedPart {
   canvas: HTMLCanvasElement;
   logicalW: number;
   logicalH: number;
-  anchorX: number; // pivot X in logical pixels
-  anchorY: number; // pivot Y in logical pixels
+  anchorX: number;
+  anchorY: number;
 }
 
 const ATLAS_CACHE = new Map<string, CachedPart>();
@@ -64,19 +60,18 @@ export function drawCachedPart(
   ctx.restore();
 }
 
-/** Utility: fine hand-inked cross-hatching lines inside current clipped path */
 export function inkHatch(
   ctx: CanvasRenderingContext2D,
   x0: number,
   y0: number,
   x1: number,
   y1: number,
-  step = 4,
-  alpha = 0.22
+  step = 6,
+  alpha = 0.14
 ): void {
   ctx.save();
   ctx.clip();
-  ctx.strokeStyle = `rgba(12, 7, 6, ${alpha})`;
+  ctx.strokeStyle = `rgba(14, 8, 6, ${alpha})`;
   ctx.lineWidth = 1.0;
   for (let x = x0 - (y1 - y0); x < x1 + (y1 - y0); x += step) {
     ctx.beginPath();
@@ -87,279 +82,451 @@ export function inkHatch(
   ctx.restore();
 }
 
-/** Sculpted organic skull/head contour path (chin, cheekbones, temple taper — NOT a compass circle!) */
 export function traceOrganicHead(
   ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number,
   rx: number,
   ry: number,
-  jawTaper = 0.84
+  jawTaper = 0.85
 ): void {
   ctx.beginPath();
   ctx.moveTo(cx, cy - ry);
-  ctx.bezierCurveTo(cx + rx * 0.88, cy - ry, cx + rx * 1.04, cy - ry * 0.22, cx + rx * 0.94, cy + ry * 0.28);
-  ctx.bezierCurveTo(cx + rx * jawTaper, cy + ry * 0.84, cx + rx * 0.36, cy + ry, cx, cy + ry * 1.02);
-  ctx.bezierCurveTo(cx - rx * 0.36, cy + ry, cx - rx * jawTaper, cy + ry * 0.84, cx - rx * 0.94, cy + ry * 0.28);
-  ctx.bezierCurveTo(cx - rx * 1.04, cy - ry * 0.22, cx - rx * 0.88, cy - ry, cx, cy - ry);
+  ctx.bezierCurveTo(cx + rx * 0.9, cy - ry, cx + rx * 1.04, cy - ry * 0.2, cx + rx * 0.95, cy + ry * 0.3);
+  ctx.bezierCurveTo(cx + rx * jawTaper, cy + ry * 0.86, cx + rx * 0.38, cy + ry, cx, cy + ry * 1.02);
+  ctx.bezierCurveTo(cx - rx * 0.38, cy + ry, cx - rx * jawTaper, cy + ry * 0.86, cx - rx * 0.95, cy + ry * 0.3);
+  ctx.bezierCurveTo(cx - rx * 1.04, cy - ry * 0.2, cx - rx * 0.9, cy - ry, cx, cy - ry);
   ctx.closePath();
 }
 
 // ============================================================================
-// PRE-BUILT 2x DARK-FANTASY ILLUSTRATION PARTS
+// HUMAN CAST & ROYAL SOLDIERS (MATCHING charactersdesign/* + assets/*)
 // ============================================================================
 
-export function getRecruitAChestPart(): CachedPart {
-  return getAtlasPart('recruit_a_chest', 46, 76, 23, 38, (ctx) => {
-    // Torn blue undershirt & rust-crimson tattered waist cloth tabs
-    ctx.fillStyle = '#43586e';
-    ctx.strokeStyle = '#120d0a';
-    ctx.lineWidth = 2.0;
+export function getProtagonistChestPart(): CachedPart {
+  return getAtlasPart('protagonist_chest_v2', 52, 82, 26, 41, (ctx) => {
+    // Tattered jagged rust-red mortal tunic (cel-shaded!)
+    ctx.fillStyle = '#b9533f';
+    ctx.strokeStyle = '#140c09';
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.moveTo(8, 52);
-    ctx.lineTo(38, 52);
-    ctx.lineTo(41, 72);
-    ctx.lineTo(29, 68);
-    ctx.lineTo(20, 73);
-    ctx.lineTo(6, 70);
+    ctx.moveTo(12, 10);
+    ctx.lineTo(40, 11);
+    ctx.lineTo(43, 68);
+    ctx.lineTo(34, 59);
+    ctx.lineTo(26, 73);
+    ctx.lineTo(18, 60);
+    ctx.lineTo(9, 68);
+    ctx.closePath();
+    ctx.fill();
+    // Cel shadow along left/back edge
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(26, 10, 8, 0.28)';
+    ctx.fillRect(6, 8, 12, 68);
+    ctx.restore();
+    ctx.stroke();
+
+    // Frayed torn shoulder cap
+    ctx.fillStyle = '#b9533f';
+    ctx.beginPath();
+    ctx.moveTo(13, 10);
+    ctx.lineTo(4, 21);
+    ctx.lineTo(12, 23);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Tattered crimson waist cloth w/ patch & stitching
-    const crGrad = ctx.createLinearGradient(8, 46, 38, 68);
-    crGrad.addColorStop(0, '#be4c3a');
-    crGrad.addColorStop(1, '#78281d');
-    ctx.fillStyle = crGrad;
+    // Draped slate-blue frayed scarf/wrap across chest & waist
+    ctx.fillStyle = '#53657d';
     ctx.beginPath();
-    ctx.moveTo(9, 44);
-    ctx.lineTo(37, 44);
-    ctx.lineTo(39, 66);
-    ctx.lineTo(30, 58);
-    ctx.lineTo(22, 68);
-    ctx.lineTo(14, 59);
-    ctx.lineTo(7, 65);
+    ctx.moveTo(30, 10);
+    ctx.lineTo(41, 11);
+    ctx.lineTo(44, 65);
+    ctx.lineTo(32, 58);
+    ctx.lineTo(12, 54);
+    ctx.quadraticCurveTo(21, 34, 30, 10);
     ctx.closePath();
     ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(15, 22, 34, 0.3)';
+    ctx.fillRect(10, 42, 36, 26);
+    ctx.restore();
     ctx.stroke();
 
-    // Dented hammered iron breastplate
-    const plGrad = ctx.createLinearGradient(6, 8, 38, 44);
-    plGrad.addColorStop(0, '#c0c8d2');
-    plGrad.addColorStop(0.45, '#8a939e');
-    plGrad.addColorStop(1, '#4c535e');
-    ctx.fillStyle = plGrad;
-    ctx.beginPath();
-    ctx.moveTo(9, 9);
-    ctx.quadraticCurveTo(23, 5, 37, 9);
-    ctx.lineTo(35, 42);
-    ctx.quadraticCurveTo(23, 47, 11, 42);
-    ctx.closePath();
-    ctx.fill();
-    inkHatch(ctx, 8, 8, 38, 46, 5, 0.16);
-    ctx.strokeStyle = '#15181e';
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
-
-    // Sewn brown leather repair patch on breastplate + stitches
-    ctx.fillStyle = '#8b573c';
-    ctx.strokeStyle = '#20130c';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.roundRect(12, 26, 11, 10, 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Battle dings & specular metal bevel highlight
-    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    // Simple ink fold & stitch marks
+    ctx.strokeStyle = '#140c09';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.moveTo(14, 13);
-    ctx.quadraticCurveTo(24, 10, 32, 14);
+    ctx.moveTo(16, 26);
+    ctx.lineTo(22, 28);
+    ctx.moveTo(18, 24);
+    ctx.lineTo(19, 30);
+    ctx.moveTo(26, 36);
+    ctx.lineTo(38, 42);
+    ctx.stroke();
+  });
+}
+
+export function getTrainerChestPart(): CachedPart {
+  return getAtlasPart('trainer_chest_v2', 64, 92, 32, 46, (ctx) => {
+    // Flowing dark charcoal back cape cloak (from assets/ storyboards & trainer.png!)
+    ctx.fillStyle = '#1c2430';
+    ctx.strokeStyle = '#0c0f15';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(16, 12);
+    ctx.lineTo(36, 12);
+    ctx.lineTo(24, 82);
+    ctx.lineTo(4, 78);
+    ctx.quadraticCurveTo(10, 42, 16, 12);
+    ctx.closePath();
+    ctx.fill();
     ctx.stroke();
 
-    // Leather shoulder straps & bronze rivets
-    ctx.fillStyle = '#7e432e';
-    ctx.strokeStyle = '#18100a';
-    ctx.lineWidth = 1.5;
-    ctx.fillRect(10, 5, 5, 11);
-    ctx.strokeRect(10, 5, 5, 11);
-    ctx.fillRect(31, 5, 5, 11);
-    ctx.strokeRect(31, 5, 5, 11);
+    // Layered deep slate-indigo kimono-tunic
+    ctx.fillStyle = '#2d3d4f';
+    ctx.beginPath();
+    ctx.moveTo(16, 12);
+    ctx.lineTo(48, 12);
+    ctx.lineTo(52, 79);
+    ctx.lineTo(35, 67);
+    ctx.lineTo(30, 77);
+    ctx.lineTo(13, 81);
+    ctx.closePath();
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(10, 14, 22, 0.34)';
+    ctx.fillRect(10, 10, 14, 74);
+    ctx.restore();
+    ctx.stroke();
 
-    // Waist leather belt wrap & hilt of side-sword
-    ctx.fillStyle = '#6c482e';
-    ctx.fillRect(9, 41, 28, 7.5);
-    ctx.strokeRect(9, 41, 28, 7.5);
-    ctx.fillStyle = '#b48a4e';
-    ctx.fillRect(21, 42, 6, 5.5);
+    // Subtle geometric trim on lapel & skirt hem
+    ctx.strokeStyle = '#cbb07c';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(20, 15);
+    ctx.lineTo(44, 67);
+    ctx.moveTo(15, 76);
+    ctx.lineTo(30, 73);
+    ctx.stroke();
+
+    // Wide wrapped shoulder shawl cowl
+    ctx.fillStyle = '#263342';
+    ctx.strokeStyle = '#0c0f15';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(9, 14);
+    ctx.quadraticCurveTo(32, 38, 55, 14);
+    ctx.lineTo(48, 5);
+    ctx.lineTo(16, 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Patterned sash + twin curved belt daggers + tied scroll
+    ctx.fillStyle = '#63503b';
+    ctx.fillRect(16, 46, 32, 9.5);
+    ctx.strokeRect(16, 46, 32, 9.5);
+    ctx.fillStyle = '#9aa4b2';
+    ctx.fillRect(28, 36, 4.5, 12);
+    ctx.strokeRect(28, 36, 4.5, 12);
+    ctx.fillRect(36, 37, 4.5, 11);
+    ctx.strokeRect(36, 37, 4.5, 11);
+    ctx.fillStyle = '#dcc59a';
+    ctx.beginPath();
+    ctx.roundRect(8, 47, 19, 7.5, 3);
+    ctx.fill();
+    ctx.stroke();
+  });
+}
+
+export function getRecruitAChestPart(): CachedPart {
+  return getAtlasPart('recruit_a_chest_v2', 52, 82, 26, 41, (ctx) => {
+    // Blue under-tunic hem
+    ctx.fillStyle = '#475c73';
+    ctx.strokeStyle = '#140d0a';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(11, 55);
+    ctx.lineTo(41, 55);
+    ctx.lineTo(44, 75);
+    ctx.lineTo(31, 71);
+    ctx.lineTo(22, 76);
+    ctx.lineTo(9, 73);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Tattered crimson waist cloth
+    ctx.fillStyle = '#b44836';
+    ctx.beginPath();
+    ctx.moveTo(11, 46);
+    ctx.lineTo(41, 46);
+    ctx.lineTo(43, 68);
+    ctx.lineTo(33, 60);
+    ctx.lineTo(25, 70);
+    ctx.lineTo(17, 61);
+    ctx.lineTo(9, 67);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Cel-shaded dented iron cuirass
+    ctx.fillStyle = '#9aa3ae';
+    ctx.beginPath();
+    ctx.moveTo(11, 10);
+    ctx.quadraticCurveTo(26, 6, 41, 10);
+    ctx.lineTo(39, 44);
+    ctx.quadraticCurveTo(26, 49, 13, 44);
+    ctx.closePath();
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(28, 34, 44, 0.34)';
+    ctx.fillRect(10, 8, 12, 42);
+    ctx.restore();
+    ctx.stroke();
+
+    // Brown leather repair patch w/ visible stitches
+    ctx.fillStyle = '#8b573c';
+    ctx.beginPath();
+    ctx.roundRect(15, 27, 12, 10, 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Specular edge bevel
+    ctx.strokeStyle = 'rgba(255,255,255,0.48)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(18, 14);
+    ctx.quadraticCurveTo(27, 11, 35, 15);
+    ctx.stroke();
+
+    // Shoulder straps & leather waist belt
+    ctx.fillStyle = '#82412c';
+    ctx.strokeStyle = '#140d0a';
+    ctx.lineWidth = 1.8;
+    ctx.fillRect(12, 6, 5.5, 11);
+    ctx.strokeRect(12, 6, 5.5, 11);
+    ctx.fillRect(34.5, 6, 5.5, 11);
+    ctx.strokeRect(34.5, 6, 5.5, 11);
+
+    ctx.fillStyle = '#6f4b2e';
+    ctx.fillRect(11, 43, 30, 7.5);
+    ctx.strokeRect(11, 43, 30, 7.5);
+    ctx.fillStyle = '#c4964c';
+    ctx.fillRect(23, 44, 6, 5.5);
   });
 }
 
 export function getRecruitBChestPart(): CachedPart {
-  return getAtlasPart('recruit_b_chest', 64, 82, 32, 41, (ctx) => {
-    // Broad quilted olive-brown tasset skirt
-    const skG = ctx.createLinearGradient(10, 46, 54, 78);
-    skG.addColorStop(0, '#857253');
-    skG.addColorStop(1, '#4b3f2c');
-    ctx.fillStyle = skG;
-    ctx.strokeStyle = '#15110c';
-    ctx.lineWidth = 2.2;
+  return getAtlasPart('recruit_b_chest_v2', 70, 88, 35, 44, (ctx) => {
+    // Broad quilted olive-tan tasset skirt
+    ctx.fillStyle = '#756347';
+    ctx.strokeStyle = '#140f0a';
+    ctx.lineWidth = 2.6;
     ctx.beginPath();
-    ctx.moveTo(14, 46);
-    ctx.lineTo(50, 46);
-    ctx.lineTo(56, 76);
-    ctx.lineTo(35, 73);
-    ctx.lineTo(32, 64);
-    ctx.lineTo(29, 73);
-    ctx.lineTo(8, 76);
+    ctx.moveTo(15, 49);
+    ctx.lineTo(55, 49);
+    ctx.lineTo(61, 80);
+    ctx.lineTo(38, 76);
+    ctx.lineTo(35, 67);
+    ctx.lineTo(32, 76);
+    ctx.lineTo(9, 80);
     ctx.closePath();
     ctx.fill();
-    inkHatch(ctx, 8, 46, 56, 78, 5, 0.2);
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(20, 15, 10, 0.28)';
+    ctx.fillRect(8, 48, 16, 36);
+    ctx.restore();
     ctx.stroke();
 
-    // Heavy segmented brigandine / padded lamellar cuirass
-    const cuG = ctx.createLinearGradient(10, 8, 54, 48);
-    cuG.addColorStop(0, '#9d8864');
-    cuG.addColorStop(0.55, '#736245');
-    cuG.addColorStop(1, '#4a3e2c');
-    ctx.fillStyle = cuG;
+    // Wide sturdy olive-brown lamellar brigandine cuirass
+    ctx.fillStyle = '#8b7755';
     ctx.beginPath();
-    ctx.moveTo(12, 10);
-    ctx.quadraticCurveTo(32, 4, 52, 10);
-    ctx.lineTo(49, 46);
-    ctx.quadraticCurveTo(32, 50, 15, 46);
+    ctx.moveTo(13, 11);
+    ctx.quadraticCurveTo(35, 5, 57, 11);
+    ctx.lineTo(54, 49);
+    ctx.quadraticCurveTo(35, 53, 16, 49);
     ctx.closePath();
     ctx.fill();
-    inkHatch(ctx, 10, 8, 54, 48, 6, 0.16);
-    ctx.strokeStyle = '#15110b';
-    ctx.lineWidth = 2.3;
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(20, 15, 10, 0.3)';
+    ctx.fillRect(12, 8, 15, 46);
+    ctx.restore();
     ctx.stroke();
 
-    // Center armor seam & horizontal plate stitching
-    ctx.strokeStyle = 'rgba(20, 14, 8, 0.6)';
+    ctx.strokeStyle = '#140f0a';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.moveTo(32, 9);
-    ctx.lineTo(32, 47);
-    ctx.moveTo(16, 22);
-    ctx.lineTo(48, 22);
-    ctx.moveTo(16, 34);
-    ctx.lineTo(48, 34);
+    ctx.moveTo(35, 10);
+    ctx.lineTo(35, 50);
+    ctx.moveTo(17, 24);
+    ctx.lineTo(53, 24);
+    ctx.moveTo(17, 36);
+    ctx.lineTo(53, 36);
     ctx.stroke();
 
-    // Thick leather waist belt + brass buckle + sheathed broadsword crossguard
     ctx.fillStyle = '#523b26';
-    ctx.strokeStyle = '#140f0a';
-    ctx.lineWidth = 2.0;
-    ctx.fillRect(13, 43, 38, 8.5);
-    ctx.strokeRect(13, 43, 38, 8.5);
+    ctx.fillRect(15, 46, 40, 8.5);
+    ctx.strokeRect(15, 46, 40, 8.5);
     ctx.fillStyle = '#c4964c';
-    ctx.fillRect(29, 44, 7, 6.5);
+    ctx.fillRect(32, 47, 7, 6.5);
 
-    // Dual layered riveted steel shoulder pauldrons
-    const pg = ctx.createLinearGradient(4, 4, 60, 26);
-    pg.addColorStop(0, '#b8c1cc');
-    pg.addColorStop(0.55, '#737c88');
-    pg.addColorStop(1, '#3d444e');
+    // Bold cel-shaded riveted steel shoulder pauldrons
     [-1, 1].forEach((side) => {
       ctx.save();
-      ctx.translate(32 + side * 20, 14);
-      ctx.rotate(side * 0.35);
-      ctx.fillStyle = pg;
-      ctx.strokeStyle = '#14171c';
-      ctx.lineWidth = 2.1;
+      ctx.translate(35 + side * 22, 15);
+      ctx.rotate(side * 0.34);
+      ctx.fillStyle = side < 0 ? '#78818e' : '#9ba4b0';
+      ctx.strokeStyle = '#12151a';
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.ellipse(0, 0, 12.5, 9, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, 13.5, 9.5, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#dde4ec';
+      ctx.fillStyle = '#e2e8f0';
       ctx.beginPath();
-      ctx.arc(-4, -2, 1.4, 0, Math.PI * 2);
-      ctx.arc(4, -2, 1.4, 0, Math.PI * 2);
+      ctx.arc(-4, -2, 1.6, 0, Math.PI * 2);
+      ctx.arc(4, -2, 1.6, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     });
   });
 }
 
-export function getDemonScoutChestPart(): CachedPart {
-  return getAtlasPart('demon_scout_chest', 44, 72, 22, 36, (ctx) => {
-    // Tattered furred loincloth
-    const fg = ctx.createLinearGradient(8, 42, 36, 68);
-    fg.addColorStop(0, '#8d6c4d');
-    fg.addColorStop(1, '#4c3827');
-    ctx.fillStyle = fg;
-    ctx.strokeStyle = '#140e09';
-    ctx.lineWidth = 2.0;
+export function getSoldierChestPart(): CachedPart {
+  return getAtlasPart('soldier_chest_v2', 52, 82, 26, 41, (ctx) => {
+    ctx.fillStyle = '#3f5166';
+    ctx.strokeStyle = '#120e0b';
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.moveTo(10, 42);
-    ctx.lineTo(34, 42);
-    ctx.lineTo(37, 64);
-    ctx.lineTo(27, 56);
-    ctx.lineTo(20, 67);
-    ctx.lineTo(13, 57);
-    ctx.lineTo(7, 62);
+    ctx.moveTo(11, 46);
+    ctx.lineTo(41, 46);
+    ctx.lineTo(44, 71);
+    ctx.lineTo(8, 71);
     ctx.closePath();
     ctx.fill();
-    inkHatch(ctx, 7, 42, 37, 68, 4, 0.25);
     ctx.stroke();
 
-    // Sculpted dark spine & glowing pale bone ribcage
-    ctx.fillStyle = '#140e0f';
-    ctx.fillRect(19, 10, 6, 33);
+    ctx.fillStyle = '#73614a';
+    ctx.beginPath();
+    ctx.moveTo(11, 10);
+    ctx.lineTo(41, 10);
+    ctx.lineTo(39, 46);
+    ctx.lineTo(13, 46);
+    ctx.closePath();
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(20, 14, 10, 0.3)';
+    ctx.fillRect(10, 8, 11, 42);
+    ctx.restore();
+    ctx.stroke();
+
+    ctx.strokeStyle = '#5c3c24';
+    ctx.lineWidth = 4.2;
+    ctx.beginPath();
+    ctx.moveTo(13, 12);
+    ctx.lineTo(36, 44);
+    ctx.stroke();
+    ctx.fillStyle = '#3f2a1c';
+    ctx.strokeStyle = '#140f0b';
+    ctx.lineWidth = 2.0;
+    ctx.fillRect(11, 43, 30, 8);
+    ctx.strokeRect(11, 43, 30, 8);
+    ctx.fillStyle = '#c49746';
+    ctx.fillRect(23, 44, 6, 6);
+
+    ctx.fillStyle = '#8b95a2';
+    ctx.strokeStyle = '#12151a';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(12, 15, 10, 7.2, -0.35, 0, Math.PI * 2);
+    ctx.ellipse(40, 15, 10, 7.2, 0.35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  });
+}
+
+// ============================================================================
+// DEMON ARMY UNITS (MATCHING demon_soldiers.jpg & assets/*)
+// ============================================================================
+
+export function getDemonScoutChestPart(): CachedPart {
+  return getAtlasPart('demon_scout_chest_v2', 48, 76, 24, 38, (ctx) => {
+    // Tattered fur-edged leather loincloth
+    ctx.fillStyle = '#826347';
+    ctx.strokeStyle = '#140d09';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(11, 44);
+    ctx.lineTo(37, 44);
+    ctx.lineTo(40, 67);
+    ctx.lineTo(30, 58);
+    ctx.lineTo(23, 70);
+    ctx.lineTo(15, 59);
+    ctx.lineTo(8, 65);
+    ctx.closePath();
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(20, 12, 8, 0.3)';
+    ctx.fillRect(7, 43, 12, 28);
+    ctx.restore();
+    ctx.stroke();
+
+    // Black spine silhouette + 4 curved white-bone cel-shaded ribs
+    ctx.fillStyle = '#120d0e';
+    ctx.fillRect(21, 11, 6, 34);
     for (let i = 0; i < 4; i++) {
-      const y = 14 + i * 7;
-      const rw = 11 - i * 1.4;
-      const rg = ctx.createLinearGradient(22 - rw, y, 22 + rw, y + 4);
-      rg.addColorStop(0, '#ede3d4');
-      rg.addColorStop(0.55, '#d6c8b5');
-      rg.addColorStop(1, '#9c8b78');
-      ctx.fillStyle = rg;
-      ctx.strokeStyle = '#18110d';
-      ctx.lineWidth = 1.5;
+      const y = 15 + i * 7;
+      const rw = 12 - i * 1.5;
+      ctx.fillStyle = '#e8dfd1';
+      ctx.strokeStyle = '#150e0a';
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.moveTo(22 - rw, y);
-      ctx.quadraticCurveTo(22, y + 4.5, 22 + rw, y);
-      ctx.quadraticCurveTo(22, y + 7.5, 22 - rw, y + 2.5);
+      ctx.moveTo(24 - rw, y);
+      ctx.quadraticCurveTo(24, y + 5, 24 + rw, y);
+      ctx.quadraticCurveTo(24, y + 8, 24 - rw, y + 2.8);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
     }
 
-    // Diagonal leather chest harness strap
+    // Diagonal leather chest harness & horned bone skull pauldron
     ctx.strokeStyle = '#5c3c24';
-    ctx.lineWidth = 4.2;
+    ctx.lineWidth = 4.4;
     ctx.beginPath();
-    ctx.moveTo(11, 12);
-    ctx.lineTo(31, 41);
+    ctx.moveTo(13, 13);
+    ctx.lineTo(34, 43);
     ctx.stroke();
-    ctx.strokeStyle = '#18100a';
-    ctx.lineWidth = 1.4;
-    ctx.strokeRect(10, 39, 24, 5.5);
-
-    // Carved horned bone skull shoulder pauldron
-    ctx.save();
-    ctx.translate(12, 12);
-    const sg = ctx.createRadialGradient(-2, -2, 2, 0, 0, 10);
-    sg.addColorStop(0, '#efe6d8');
-    sg.addColorStop(1, '#9d8c78');
-    ctx.fillStyle = sg;
     ctx.strokeStyle = '#150e0a';
-    ctx.lineWidth = 1.9;
-    traceOrganicHead(ctx, 0, 0, 9, 8.5, 0.78);
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(11, 41, 26, 6);
+
+    ctx.save();
+    ctx.translate(13, 14);
+    ctx.fillStyle = '#e4dacb';
+    ctx.strokeStyle = '#140d0a';
+    ctx.lineWidth = 2.2;
+    traceOrganicHead(ctx, 0, 0, 9.5, 8.8, 0.78);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = '#1a110e';
+    ctx.fillStyle = '#180f0c';
     ctx.beginPath();
-    ctx.arc(-3, 1, 2, 0, Math.PI * 2);
-    ctx.arc(3, 1, 2, 0, Math.PI * 2);
+    ctx.arc(-3, 1, 2.2, 0, Math.PI * 2);
+    ctx.arc(3, 1, 2.2, 0, Math.PI * 2);
     ctx.fill();
-    // Shoulder skull curved horn
     ctx.fillStyle = '#735946';
     ctx.beginPath();
-    ctx.moveTo(-5, -6);
-    ctx.quadraticCurveTo(-10, -14, -2, -16);
+    ctx.moveTo(-6, -5);
+    ctx.quadraticCurveTo(-13, -13, -4, -17);
     ctx.lineTo(1, -6);
     ctx.closePath();
     ctx.fill();
@@ -368,119 +535,248 @@ export function getDemonScoutChestPart(): CachedPart {
   });
 }
 
-export function getDemonGuardChestPart(): CachedPart {
-  return getAtlasPart('demon_guard_chest', 68, 92, 34, 46, (ctx) => {
-    // Crimson tattered demon kilt
-    const kg = ctx.createLinearGradient(14, 52, 54, 88);
-    kg.addColorStop(0, '#a83428');
-    kg.addColorStop(1, '#4f1410');
-    ctx.fillStyle = kg;
-    ctx.strokeStyle = '#140908';
-    ctx.lineWidth = 2.3;
-    ctx.beginPath();
-    ctx.moveTo(15, 52);
-    ctx.lineTo(53, 52);
-    ctx.lineTo(57, 84);
-    ctx.lineTo(44, 72);
-    ctx.lineTo(34, 88);
-    ctx.lineTo(24, 73);
-    ctx.lineTo(11, 83);
-    ctx.closePath();
-    ctx.fill();
-    inkHatch(ctx, 11, 52, 57, 88, 5, 0.25);
-    ctx.stroke();
-
-    // Heavy broad pale asura musculature torso
-    const tg = ctx.createLinearGradient(14, 12, 54, 52);
-    tg.addColorStop(0, '#efe7da');
-    tg.addColorStop(0.65, '#cec2b3');
-    tg.addColorStop(1, '#988b7d');
-    ctx.fillStyle = tg;
-    ctx.strokeStyle = '#160f0d';
+export function getDemonSpearmanChestPart(): CachedPart {
+  return getAtlasPart('demon_spearman_chest_v2', 56, 82, 28, 41, (ctx) => {
+    // Tattered crimson war-kilt
+    ctx.fillStyle = '#9e3326';
+    ctx.strokeStyle = '#140b09';
     ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.moveTo(13, 13);
-    ctx.quadraticCurveTo(34, 8, 55, 13);
-    ctx.lineTo(49, 50);
-    ctx.lineTo(19, 50);
+    ctx.moveTo(13, 46);
+    ctx.lineTo(43, 46);
+    ctx.lineTo(46, 74);
+    ctx.lineTo(35, 63);
+    ctx.lineTo(27, 77);
+    ctx.lineTo(18, 64);
+    ctx.lineTo(10, 72);
     ctx.closePath();
     ctx.fill();
-    inkHatch(ctx, 13, 12, 55, 50, 6, 0.14);
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(24, 6, 5, 0.34)';
+    ctx.fillRect(9, 45, 12, 34);
+    ctx.restore();
     ctx.stroke();
 
-    // Pectoral & abdominal anatomy contour ink lines
-    ctx.strokeStyle = 'rgba(30, 18, 14, 0.45)';
-    ctx.lineWidth = 1.6;
+    // Scarred dark bronze-iron breastplate
+    ctx.fillStyle = '#7b5848';
     ctx.beginPath();
-    ctx.moveTo(19, 24);
-    ctx.quadraticCurveTo(28, 28, 34, 23);
-    ctx.quadraticCurveTo(40, 28, 49, 24);
-    ctx.moveTo(34, 24);
-    ctx.lineTo(34, 46);
+    ctx.moveTo(12, 12);
+    ctx.quadraticCurveTo(28, 7, 44, 12);
+    ctx.lineTo(41, 45);
+    ctx.lineTo(15, 45);
+    ctx.closePath();
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(20, 11, 9, 0.34)';
+    ctx.fillRect(11, 9, 12, 38);
+    ctx.restore();
     ctx.stroke();
 
-    // Crossed spiked leather X-harness with iron center ring
-    ctx.strokeStyle = '#4e311f';
-    ctx.lineWidth = 6.5;
-    ctx.beginPath();
-    ctx.moveTo(16, 13);
-    ctx.lineTo(50, 48);
-    ctx.moveTo(52, 13);
-    ctx.lineTo(18, 48);
-    ctx.stroke();
-    ctx.strokeStyle = '#160d08';
+    // Scars & riveted crimson belt sash
+    ctx.strokeStyle = 'rgba(220, 195, 175, 0.35)';
     ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(21, 18);
+    ctx.lineTo(35, 32);
+    ctx.stroke();
+
+    ctx.fillStyle = '#a83428';
+    ctx.strokeStyle = '#140b09';
+    ctx.lineWidth = 2.0;
+    ctx.fillRect(13, 41, 30, 8.5);
+    ctx.strokeRect(13, 41, 30, 8.5);
+
+    // Bold spiked left shoulder pauldron
+    ctx.fillStyle = '#6f4e40';
+    ctx.beginPath();
+    ctx.ellipse(42, 16, 11, 8, 0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#b4bcc7';
+    ctx.beginPath();
+    ctx.moveTo(41, 8);
+    ctx.lineTo(49, -1);
+    ctx.lineTo(47, 11);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  });
+}
+
+export function getDemonArcherChestPart(): CachedPart {
+  return getAtlasPart('demon_archer_chest_v2', 58, 82, 29, 41, (ctx) => {
+    // Prominent back quiver overflowing with blazing orange-fletched arrows!
+    ctx.save();
+    ctx.translate(15, 18);
+    ctx.rotate(-0.46);
+    ctx.fillStyle = '#5e402c';
+    ctx.strokeStyle = '#140d09';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.roundRect(-6, -24, 12, 30, 2);
+    ctx.fill();
+    ctx.stroke();
+    [-3.5, 0, 3.5].forEach((kx) => {
+      ctx.strokeStyle = '#ff9838';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(kx, -23);
+      ctx.lineTo(kx, -32);
+      ctx.stroke();
+    });
+    ctx.restore();
+
+    // Jagged charcoal cloak-mantle covering BOTH shoulders cleanly + tattered lower hem!
+    ctx.fillStyle = '#332b29';
+    ctx.strokeStyle = '#0d0909';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(11, 13);
+    ctx.quadraticCurveTo(29, 6, 47, 14);
+    ctx.lineTo(49, 67);
+    ctx.lineTo(39, 59);
+    ctx.lineTo(31, 73);
+    ctx.lineTo(22, 60);
+    ctx.lineTo(13, 70);
+    ctx.lineTo(9, 42);
+    ctx.closePath();
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(10, 7, 7, 0.36)';
+    ctx.fillRect(8, 10, 14, 65);
+    ctx.restore();
+    ctx.stroke();
+
+    // Shoulder mantle fold & leather waist belt + satchel
+    ctx.fillStyle = '#251f1e';
+    ctx.beginPath();
+    ctx.moveTo(7, 14);
+    ctx.quadraticCurveTo(29, 32, 49, 15);
+    ctx.lineTo(45, 7);
+    ctx.lineTo(13, 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#6c482e';
+    ctx.fillRect(14, 44, 31, 7.5);
+    ctx.strokeRect(14, 44, 31, 7.5);
+    ctx.fillRect(10, 48, 11, 11);
+    ctx.strokeRect(10, 48, 11, 11);
+  });
+}
+
+export function getDemonGuardChestPart(): CachedPart {
+  return getAtlasPart('demon_guard_chest_v2', 82, 98, 41, 49, (ctx) => {
+    // Crimson tattered war kilt
+    ctx.fillStyle = '#a33224';
+    ctx.strokeStyle = '#140908';
+    ctx.lineWidth = 2.7;
+    ctx.beginPath();
+    ctx.moveTo(18, 54);
+    ctx.lineTo(64, 54);
+    ctx.lineTo(69, 89);
+    ctx.lineTo(54, 75);
+    ctx.lineTo(41, 93);
+    ctx.lineTo(29, 76);
+    ctx.lineTo(13, 87);
+    ctx.closePath();
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(28, 6, 5, 0.35)';
+    ctx.fillRect(12, 53, 18, 42);
+    ctx.restore();
+    ctx.stroke();
+
+    // HULKING BROAD MUSCULAR TORSO (matches assets/ & demon_soldiers.jpg!)
+    ctx.fillStyle = '#e5dbd0';
+    ctx.beginPath();
+    ctx.moveTo(13, 12);
+    ctx.quadraticCurveTo(41, 6, 69, 12);
+    ctx.lineTo(60, 53);
+    ctx.lineTo(22, 53);
+    ctx.closePath();
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(42, 30, 26, 0.25)';
+    ctx.fillRect(12, 8, 18, 48);
+    ctx.restore();
+    ctx.stroke();
+
+    // Sculpted pectorals & scarred ribs
+    ctx.strokeStyle = 'rgba(28, 16, 14, 0.55)';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(22, 26);
+    ctx.quadraticCurveTo(33, 30, 41, 24);
+    ctx.quadraticCurveTo(49, 30, 60, 26);
+    ctx.moveTo(41, 24);
+    ctx.lineTo(41, 49);
+    ctx.stroke();
+
+    // Studded crossed leather straps & central steel harness buckle
+    ctx.strokeStyle = '#5a3822';
+    ctx.lineWidth = 7.5;
+    ctx.beginPath();
+    ctx.moveTo(17, 13);
+    ctx.lineTo(59, 51);
+    ctx.moveTo(65, 13);
+    ctx.lineTo(23, 51);
+    ctx.stroke();
+    ctx.strokeStyle = '#140b07';
+    ctx.lineWidth = 2.0;
     ctx.stroke();
 
     ctx.fillStyle = '#8b95a5';
     ctx.strokeStyle = '#14171c';
-    ctx.lineWidth = 1.8;
+    ctx.lineWidth = 2.0;
     ctx.beginPath();
-    ctx.arc(34, 30, 5.2, 0, Math.PI * 2);
+    ctx.arc(41, 31, 6.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Heavy belt & twin sculpted trophy skulls hanging cleanly on hip
+    // Heavy belt + twin sculpted hip trophy skulls!
     ctx.fillStyle = '#3f2618';
-    ctx.fillRect(16, 47, 36, 9);
-    ctx.strokeRect(16, 47, 36, 9);
-    [22, 31].forEach((sx) => {
+    ctx.fillRect(19, 50, 44, 10);
+    ctx.strokeRect(19, 50, 44, 10);
+    [26, 37].forEach((sx) => {
       ctx.save();
-      ctx.translate(sx, 60);
-      ctx.fillStyle = '#dfd4c4';
-      ctx.strokeStyle = '#150d0a';
-      ctx.lineWidth = 1.6;
-      traceOrganicHead(ctx, 0, 0, 5.5, 5.8, 0.72);
+      ctx.translate(sx, 65);
+      ctx.fillStyle = '#e5dacb';
+      ctx.strokeStyle = '#140c09';
+      ctx.lineWidth = 1.9;
+      traceOrganicHead(ctx, 0, 0, 6.2, 6.5, 0.72);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#180d0b';
-      ctx.fillRect(-3, -1, 2, 2);
-      ctx.fillRect(1, -1, 2, 2);
+      ctx.fillRect(-3.2, -1.2, 2.2, 2.2);
+      ctx.fillRect(1, -1.2, 2.2, 2.2);
       ctx.restore();
     });
 
-    // Twin spiked heavy iron pauldrons
-    const pg = ctx.createLinearGradient(0, 0, 68, 28);
-    pg.addColorStop(0, '#9ba5b2');
-    pg.addColorStop(0.5, '#646d7a');
-    pg.addColorStop(1, '#313740');
+    // MASSIVE SPIKED STEEL PAULDRONS
     [-1, 1].forEach((side) => {
       ctx.save();
-      ctx.translate(34 + side * 22, 16);
+      ctx.translate(41 + side * 26, 17);
       ctx.rotate(side * 0.28);
-      ctx.fillStyle = pg;
+      ctx.fillStyle = side < 0 ? '#6e7785' : '#8e97a4';
       ctx.strokeStyle = '#12151a';
-      ctx.lineWidth = 2.2;
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
-      ctx.ellipse(0, 0, 14, 10, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, 16, 11, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      [-5, 4].forEach((spX) => {
-        ctx.fillStyle = '#cbd5e1';
+      [-6, 5].forEach((spX) => {
+        ctx.fillStyle = '#d4dce6';
         ctx.beginPath();
-        ctx.moveTo(spX - 2.5, -8);
-        ctx.lineTo(spX + side * 2, -19);
-        ctx.lineTo(spX + 2.5, -8);
+        ctx.moveTo(spX - 3, -9);
+        ctx.lineTo(spX + side * 2.5, -22);
+        ctx.lineTo(spX + 3, -9);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
@@ -490,345 +786,47 @@ export function getDemonGuardChestPart(): CachedPart {
   });
 }
 
-export function getDemonSpearmanChestPart(): CachedPart {
-  return getAtlasPart('demon_spearman_chest', 48, 78, 24, 39, (ctx) => {
-    // Tattered crimson kilt skirt
-    const sk = ctx.createLinearGradient(10, 44, 38, 74);
-    sk.addColorStop(0, '#a83628');
-    sk.addColorStop(1, '#581914');
-    ctx.fillStyle = sk;
-    ctx.strokeStyle = '#140b09';
-    ctx.lineWidth = 2.0;
-    ctx.beginPath();
-    ctx.moveTo(11, 44);
-    ctx.lineTo(37, 44);
-    ctx.lineTo(40, 71);
-    ctx.lineTo(30, 61);
-    ctx.lineTo(22, 74);
-    ctx.lineTo(14, 62);
-    ctx.lineTo(8, 69);
-    ctx.closePath();
-    ctx.fill();
-    inkHatch(ctx, 8, 44, 40, 74, 5, 0.22);
-    ctx.stroke();
-
-    // Scarred bronze/iron lamellar breastplate
-    const cu = ctx.createLinearGradient(9, 10, 39, 44);
-    cu.addColorStop(0, '#96705c');
-    cu.addColorStop(0.55, '#684c3e');
-    cu.addColorStop(1, '#3d2c25');
-    ctx.fillStyle = cu;
-    ctx.beginPath();
-    ctx.moveTo(10, 11);
-    ctx.quadraticCurveTo(24, 7, 38, 11);
-    ctx.lineTo(36, 42);
-    ctx.lineTo(12, 42);
-    ctx.closePath();
-    ctx.fill();
-    inkHatch(ctx, 9, 10, 39, 44, 5, 0.18);
-    ctx.strokeStyle = '#150f0d';
-    ctx.lineWidth = 2.2;
-    ctx.stroke();
-
-    // Crimson sash & spiked left pauldron
-    ctx.fillStyle = '#9e3326';
-    ctx.fillRect(11, 39, 26, 7.5);
-    ctx.strokeRect(11, 39, 26, 7.5);
-
-    ctx.fillStyle = '#735344';
-    ctx.beginPath();
-    ctx.ellipse(36, 14, 10, 7.5, 0.3, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#b4bcc7';
-    ctx.beginPath();
-    ctx.moveTo(35, 7);
-    ctx.lineTo(42, -1);
-    ctx.lineTo(41, 10);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  });
-}
-
-export function getProtagonistChestPart(): CachedPart {
-  return getAtlasPart('protagonist_chest', 46, 76, 23, 38, (ctx) => {
-    // Tattered jagged rust-red mortal tunic with loose threads & stitched tears
-    const rg = ctx.createLinearGradient(8, 8, 38, 66);
-    rg.addColorStop(0, '#c8644d');
-    rg.addColorStop(0.55, '#a14836');
-    rg.addColorStop(1, '#682a1e');
-    ctx.fillStyle = rg;
-    ctx.strokeStyle = '#18100d';
-    ctx.lineWidth = 2.0;
-    ctx.beginPath();
-    ctx.moveTo(10, 9);
-    ctx.lineTo(36, 10);
-    ctx.lineTo(39, 64);
-    ctx.lineTo(30, 56);
-    ctx.lineTo(23, 68);
-    ctx.lineTo(15, 57);
-    ctx.lineTo(7, 65);
-    ctx.closePath();
-    ctx.fill();
-    inkHatch(ctx, 7, 9, 39, 68, 5, 0.22);
-    ctx.stroke();
-
-    // Jagged frayed sleeves at collar shoulders
-    ctx.fillStyle = '#b0533f';
-    ctx.beginPath();
-    ctx.moveTo(10, 9);
-    ctx.lineTo(3, 18);
-    ctx.lineTo(10, 21);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Draped slate-blue frayed scarf/wrap swept across torso & waist (exact protagonist.png!)
-    const sg = ctx.createLinearGradient(20, 9, 38, 64);
-    sg.addColorStop(0, '#62768f');
-    sg.addColorStop(1, '#394657');
-    ctx.fillStyle = sg;
-    ctx.beginPath();
-    ctx.moveTo(27, 9);
-    ctx.lineTo(37, 10);
-    ctx.lineTo(40, 62);
-    ctx.lineTo(28, 56);
-    ctx.lineTo(10, 52);
-    ctx.quadraticCurveTo(18, 32, 27, 9);
-    ctx.closePath();
-    ctx.fill();
-    inkHatch(ctx, 10, 9, 40, 62, 5, 0.2);
-    ctx.stroke();
-
-    // Repair stitch marks across tunic
-    ctx.strokeStyle = 'rgba(24, 14, 10, 0.65)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(14, 24);
-    ctx.lineTo(20, 26);
-    ctx.moveTo(16, 22);
-    ctx.lineTo(17, 28);
-    ctx.stroke();
-  });
-}
-
-export function getTrainerChestPart(): CachedPart {
-  return getAtlasPart('trainer_chest', 54, 86, 27, 43, (ctx) => {
-    // Deep slate-indigo layered mentor tunic with embroidered gold border trim
-    const tg = ctx.createLinearGradient(9, 10, 45, 78);
-    tg.addColorStop(0, '#3a4e63');
-    tg.addColorStop(0.55, '#273647');
-    tg.addColorStop(1, '#161f29');
-    ctx.fillStyle = tg;
-    ctx.strokeStyle = '#0e131a';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.moveTo(11, 10);
-    ctx.lineTo(43, 10);
-    ctx.lineTo(47, 75);
-    ctx.lineTo(30, 64);
-    ctx.lineTo(25, 74);
-    ctx.lineTo(7, 78);
-    ctx.closePath();
-    ctx.fill();
-    inkHatch(ctx, 7, 10, 47, 78, 5, 0.22);
-    ctx.stroke();
-
-    // Geometric gold lapel & hem border
-    ctx.strokeStyle = 'rgba(222, 184, 118, 0.68)';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(15, 13);
-    ctx.lineTo(39, 64);
-    ctx.moveTo(9, 73);
-    ctx.lineTo(25, 70);
-    ctx.stroke();
-
-    // Layered weathered shoulder cowl mantle
-    const cg = ctx.createLinearGradient(10, 4, 44, 34);
-    cg.addColorStop(0, '#324252');
-    cg.addColorStop(1, '#1b2430');
-    ctx.fillStyle = cg;
-    ctx.strokeStyle = '#0e131a';
-    ctx.lineWidth = 2.1;
-    ctx.beginPath();
-    ctx.moveTo(6, 13);
-    ctx.quadraticCurveTo(27, 35, 48, 13);
-    ctx.lineTo(42, 5);
-    ctx.lineTo(12, 5);
-    ctx.closePath();
-    ctx.fill();
-    inkHatch(ctx, 6, 5, 48, 35, 5, 0.18);
-    ctx.stroke();
-
-    // Patterned cloth waist sash + twin curved belt daggers + tied scroll
-    ctx.fillStyle = '#5e4c38';
-    ctx.fillRect(11, 43, 32, 9);
-    ctx.strokeRect(11, 43, 32, 9);
-    // Daggers
-    ctx.fillStyle = '#9aa3af';
-    ctx.fillRect(22, 34, 4, 11);
-    ctx.strokeRect(22, 34, 4, 11);
-    ctx.fillRect(30, 35, 4, 10);
-    ctx.strokeRect(30, 35, 4, 10);
-    // Tied parchment scroll
-    ctx.fillStyle = '#d8c298';
-    ctx.beginPath();
-    ctx.roundRect(4, 44, 18, 7, 2.5);
-    ctx.fill();
-    ctx.stroke();
-  });
-}
-
-export function getSoldierChestPart(): CachedPart {
-  return getAtlasPart('soldier_chest', 46, 76, 23, 38, (ctx) => {
-    ctx.fillStyle = '#405166';
-    ctx.strokeStyle = '#120e0b';
-    ctx.lineWidth = 2.0;
-    ctx.beginPath();
-    ctx.moveTo(9, 44);
-    ctx.lineTo(37, 44);
-    ctx.lineTo(40, 68);
-    ctx.lineTo(6, 68);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    const gg = ctx.createLinearGradient(8, 8, 38, 46);
-    gg.addColorStop(0, '#806d54');
-    gg.addColorStop(1, '#4d4030');
-    ctx.fillStyle = gg;
-    ctx.beginPath();
-    ctx.moveTo(9, 10);
-    ctx.lineTo(37, 10);
-    ctx.lineTo(36, 44);
-    ctx.lineTo(10, 44);
-    ctx.closePath();
-    ctx.fill();
-    inkHatch(ctx, 8, 10, 38, 46, 5, 0.22);
-    ctx.stroke();
-
-    // Quilting lines & leather chest strap
-    ctx.strokeStyle = '#5c3c24';
-    ctx.lineWidth = 3.8;
-    ctx.beginPath();
-    ctx.moveTo(11, 11);
-    ctx.lineTo(33, 42);
-    ctx.stroke();
-    ctx.fillStyle = '#3f2a1c';
-    ctx.strokeStyle = '#140f0b';
-    ctx.lineWidth = 1.8;
-    ctx.fillRect(9, 41, 28, 7.5);
-    ctx.strokeRect(9, 41, 28, 7.5);
-    ctx.fillStyle = '#c49746';
-    ctx.fillRect(20, 42, 6, 5.5);
-
-    // Steel pauldrons
-    const pg = ctx.createLinearGradient(4, 4, 42, 20);
-    pg.addColorStop(0, '#a3adb8');
-    pg.addColorStop(1, '#4e5662');
-    ctx.fillStyle = pg;
-    ctx.beginPath();
-    ctx.ellipse(10, 14, 9.5, 6.8, -0.35, 0, Math.PI * 2);
-    ctx.ellipse(36, 14, 9.5, 6.8, 0.35, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-  });
-}
-
-export function getDemonArcherChestPart(): CachedPart {
-  return getAtlasPart('demon_archer_chest', 46, 74, 23, 37, (ctx) => {
-    // Stitched leather back quiver overflowing with ember arrows
-    ctx.save();
-    ctx.translate(11, 16);
-    ctx.rotate(-0.42);
-    ctx.fillStyle = '#5e402c';
-    ctx.strokeStyle = '#16100c';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.roundRect(-5, -22, 10, 26, 2);
-    ctx.fill();
-    ctx.stroke();
-    [-3, 0, 3].forEach((kx) => {
-      ctx.strokeStyle = '#ff9838';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(kx, -21);
-      ctx.lineTo(kx, -28);
-      ctx.stroke();
-    });
-    ctx.restore();
-
-    // Jagged charcoal hunter tunic & shoulder cowl
-    const tg = ctx.createLinearGradient(9, 8, 37, 68);
-    tg.addColorStop(0, '#3b3230');
-    tg.addColorStop(1, '#1c1716');
-    ctx.fillStyle = tg;
-    ctx.strokeStyle = '#0d0909';
-    ctx.lineWidth = 2.0;
-    ctx.beginPath();
-    ctx.moveTo(10, 10);
-    ctx.lineTo(36, 10);
-    ctx.lineTo(39, 64);
-    ctx.lineTo(29, 57);
-    ctx.lineTo(22, 68);
-    ctx.lineTo(13, 58);
-    ctx.lineTo(7, 63);
-    ctx.closePath();
-    ctx.fill();
-    inkHatch(ctx, 7, 10, 39, 68, 5, 0.25);
-    ctx.stroke();
-
-    // Belt + stitched pouch
-    ctx.fillStyle = '#6c482e';
-    ctx.fillRect(10, 41, 26, 6.5);
-    ctx.strokeRect(10, 41, 26, 6.5);
-    ctx.fillRect(7, 45, 9.5, 9.5);
-    ctx.strokeRect(7, 45, 9.5, 9.5);
-  });
-}
+// ============================================================================
+// DEMON I — THE ASHEN KEEPER BROKEN TEMPLE-WHEEL HALO
+// ============================================================================
 
 export function getKeeperHaloPart(): CachedPart {
-  return getAtlasPart('keeper_halo', 190, 176, 95, 88, (ctx) => {
-    ctx.translate(95, 88);
-    const metalGrad = ctx.createLinearGradient(-64, -56, 64, 56);
-    metalGrad.addColorStop(0, '#cc9762');
-    metalGrad.addColorStop(0.45, '#865735');
-    metalGrad.addColorStop(0.82, '#4a2b1b');
+  return getAtlasPart('keeper_halo_v2', 200, 184, 100, 92, (ctx) => {
+    ctx.translate(100, 92);
+    const metalGrad = ctx.createLinearGradient(-66, -58, 66, 58);
+    metalGrad.addColorStop(0, '#cfa06b');
+    metalGrad.addColorStop(0.45, '#8c5d37');
+    metalGrad.addColorStop(0.85, '#4c2c1b');
     metalGrad.addColorStop(1, '#26150f');
 
-    // Extended horizontal crossbar carrying the temple bells
     ctx.fillStyle = metalGrad;
-    ctx.strokeStyle = '#130907';
-    ctx.lineWidth = 2.3;
+    ctx.strokeStyle = '#120806';
+    ctx.lineWidth = 2.6;
     ctx.beginPath();
-    ctx.moveTo(-78, -2.5);
-    ctx.lineTo(-34, -7.5);
-    ctx.lineTo(34, -7.5);
-    ctx.lineTo(78, -2.5);
-    ctx.lineTo(76, 5.5);
-    ctx.lineTo(-76, 5.5);
+    ctx.moveTo(-82, -2.5);
+    ctx.lineTo(-36, -8);
+    ctx.lineTo(36, -8);
+    ctx.lineTo(82, -2.5);
+    ctx.lineTo(80, 6);
+    ctx.lineTo(-80, 6);
     ctx.closePath();
     ctx.fill();
-    inkHatch(ctx, -78, -8, 78, 8, 5, 0.2);
     ctx.stroke();
 
-    // Six weathered radial iron-wood spikes
     const spikeAngles = [-2.52, -1.96, -1.16, -0.58, 0.48, 2.66];
     spikeAngles.forEach((ang, idx) => {
-      const len = idx === 1 || idx === 2 ? 77 : 69;
+      const len = idx === 1 || idx === 2 ? 81 : 73;
       ctx.save();
       ctx.rotate(ang);
       ctx.fillStyle = metalGrad;
-      ctx.strokeStyle = '#130907';
-      ctx.lineWidth = 2.1;
+      ctx.strokeStyle = '#120806';
+      ctx.lineWidth = 2.3;
       ctx.beginPath();
-      ctx.moveTo(30, -4.5);
+      ctx.moveTo(32, -4.8);
       ctx.lineTo(len, -1.6);
-      ctx.lineTo(len + 7, 0);
+      ctx.lineTo(len + 8, 0);
       ctx.lineTo(len, 1.6);
-      ctx.lineTo(30, 4.5);
+      ctx.lineTo(32, 4.8);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
@@ -836,8 +834,8 @@ export function getKeeperHaloPart(): CachedPart {
     });
 
     const drawArc = (r: number, w: number, a0: number, a1: number) => {
-      ctx.strokeStyle = '#130907';
-      ctx.lineWidth = w + 4.4;
+      ctx.strokeStyle = '#120806';
+      ctx.lineWidth = w + 5.0;
       ctx.lineCap = 'butt';
       ctx.beginPath();
       ctx.arc(0, 0, r, a0, a1);
@@ -848,18 +846,17 @@ export function getKeeperHaloPart(): CachedPart {
       ctx.arc(0, 0, r, a0, a1);
       ctx.stroke();
     };
-    drawArc(52, 7.6, 0.16, Math.PI * 0.89);
-    drawArc(52, 7.6, Math.PI * 1.03, Math.PI * 1.42);
-    drawArc(52, 7.6, -Math.PI * 0.41, -0.06);
-    drawArc(35, 5.4, 0, Math.PI * 2);
+    drawArc(56, 8.2, 0.16, Math.PI * 0.89);
+    drawArc(56, 8.2, Math.PI * 1.03, Math.PI * 1.42);
+    drawArc(56, 8.2, -Math.PI * 0.41, -0.06);
+    drawArc(37, 5.6, 0, Math.PI * 2);
 
-    // Jagged splinters around top break
     [-Math.PI * 0.58, -Math.PI * 0.41].forEach((a, idx) => {
-      const px = Math.cos(a) * 52;
-      const py = Math.sin(a) * 52;
+      const px = Math.cos(a) * 56;
+      const py = Math.sin(a) * 56;
       ctx.fillStyle = '#5e3c26';
-      ctx.strokeStyle = '#140a08';
-      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = '#120806';
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.moveTo(px - 3, py - 3);
       ctx.lineTo(px + (idx === 0 ? 6 : -6), py - 5);
@@ -872,7 +869,7 @@ export function getKeeperHaloPart(): CachedPart {
     ctx.fillStyle = '#ebd0a2';
     spikeAngles.forEach((a) => {
       ctx.beginPath();
-      ctx.arc(Math.cos(a) * 52, Math.sin(a) * 52, 1.9, 0, Math.PI * 2);
+      ctx.arc(Math.cos(a) * 56, Math.sin(a) * 56, 2.2, 0, Math.PI * 2);
       ctx.fill();
     });
   });

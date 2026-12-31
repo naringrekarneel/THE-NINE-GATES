@@ -624,219 +624,253 @@ export class HumanCharacterRig {
     ctx.translate(pos.x, pos.y);
     ctx.rotate(pitch);
 
-    // Sculpted organic skull contour (cheekbone & tapered chin, not a math circle!)
-    const fg = ctx.createRadialGradient(-4, -4, 3, 0, 0, r + 2);
-    fg.addColorStop(0, '#fbf7ef');
-    fg.addColorStop(0.76, '#eae1d2');
-    fg.addColorStop(1, '#c0b29e');
-    ctx.fillStyle = fg;
-    ctx.strokeStyle = '#14100e';
-    ctx.lineWidth = 2.3;
-    traceOrganicHead(ctx, 0, 0, r * 0.96, r * 1.03, 0.83);
+    // Bold cel-shaded cream-ivory face (matches charactersdesign/* + assets/*!)
+    ctx.fillStyle = '#f5efe4';
+    ctx.strokeStyle = '#140d0a';
+    ctx.lineWidth = 2.6;
+    traceOrganicHead(ctx, 0, 0, r * 0.98, r * 1.04, 0.85);
     ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(130, 112, 92, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.52, r * 0.1, r * 0.62, r * 1.08, 0.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
     ctx.stroke();
 
     if (this.role === 'protagonist') {
-      // Worried nervous Tether -> determined when parrying/attacking!
+      // Expressive nervous -> fierce Tether eyes & curved brows
       const intense = action === 'PARRY' || action === 'ATTACK' || action === 'ATTACK_3' || bracing;
-      ctx.fillStyle = '#161312';
+      ctx.fillStyle = '#140d0a';
       ctx.beginPath();
-      ctx.ellipse(3.5, 1, 1.8, intense ? 2.1 : 2.6, 0, 0, Math.PI * 2);
-      ctx.ellipse(10.5, 1, 1.8, intense ? 2.1 : 2.6, 0, 0, Math.PI * 2);
+      ctx.ellipse(4, 1.5, 1.9, intense ? 2.1 : 2.6, 0, 0, Math.PI * 2);
+      ctx.ellipse(10.8, 1.5, 1.9, intense ? 2.1 : 2.6, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#161312';
-      ctx.lineWidth = 1.7;
+      ctx.strokeStyle = '#140d0a';
+      ctx.lineWidth = 1.9;
       ctx.beginPath();
       if (intense) {
-        ctx.moveTo(0, -4);
-        ctx.lineTo(7, -2);
-        ctx.moveTo(8, -2);
-        ctx.lineTo(14, -4);
+        ctx.moveTo(0.5, -3.5);
+        ctx.lineTo(7, -1.5);
+        ctx.moveTo(8, -1.5);
+        ctx.lineTo(14, -3.5);
       } else {
-        // Nervous raised slanted brows
-        ctx.moveTo(0, -2.5);
-        ctx.lineTo(6.5, -4.8);
-        ctx.moveTo(8.5, -4.8);
-        ctx.lineTo(13.5, -2.5);
+        ctx.moveTo(0.5, -1.8);
+        ctx.lineTo(6.5, -4.4);
+        ctx.moveTo(8.5, -4.4);
+        ctx.lineTo(13.5, -1.8);
       }
-      ctx.moveTo(3, 8.5);
-      ctx.quadraticCurveTo(7, intense ? 7.5 : 6.5, 11, 8.5);
+      ctx.moveTo(3.5, 8.8);
+      ctx.quadraticCurveTo(7.5, intense ? 7.8 : 6.6, 11, 8.8);
       ctx.stroke();
 
       // Bead of nervous sweat
       ctx.fillStyle = '#c8e4f5';
       ctx.strokeStyle = '#22313f';
-      ctx.lineWidth = 1;
+      ctx.lineWidth = 1.1;
       ctx.beginPath();
-      ctx.moveTo(-6, -3);
-      ctx.quadraticCurveTo(-8.5, 1.5, -6, 3);
-      ctx.quadraticCurveTo(-3.5, 1.5, -6, -3);
+      ctx.moveTo(-6, -1.5);
+      ctx.quadraticCurveTo(-8.5, 2.8, -6, 4.4);
+      ctx.quadraticCurveTo(-3.5, 2.8, -6, -1.5);
       ctx.fill();
       ctx.stroke();
 
-      // Wrapped burnt-orange turban headwrap
-      const wg = ctx.createLinearGradient(-r, -r - 8, r, -2);
-      wg.addColorStop(0, '#eb7f44');
-      wg.addColorStop(1, '#a94822');
+      // Thick bulbous wrapped burnt-orange headwrap covering crown & forehead cleanly!
+      ctx.fillStyle = '#d96534';
+      ctx.strokeStyle = '#140c09';
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.moveTo(-r - 2, -2);
-      ctx.quadraticCurveTo(-r - 3, -r - 9, 2, -r - 7);
-      ctx.quadraticCurveTo(r + 4, -r - 6, r + 1, -3);
-      ctx.quadraticCurveTo(0, -9, -r - 2, -2);
+      ctx.moveTo(-r - 3, 1);
+      ctx.bezierCurveTo(-r - 5, -r - 11, 0, -r - 12, r + 3, -4);
+      ctx.quadraticCurveTo(r + 2, -1, 0, -5.5);
+      ctx.quadraticCurveTo(-r * 0.5, -6, -r - 3, 1);
       ctx.closePath();
-      fillWithInkTexture(ctx, wg, '#18100c', 2.2, 0.55);
-      ctx.strokeStyle = 'rgba(22, 12, 8, 0.5)';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(-11, -13);
-      ctx.quadraticCurveTo(2, -16, 13, -8);
-      ctx.moveTo(-9, -7);
-      ctx.quadraticCurveTo(4, -12, 14, -5);
-      ctx.stroke();
-    } else if (this.role === 'trainer') {
-      // Half-lidded composed eyes + cheek scar + ash-gray hair lock + lower face mask + dark turban!
-      ctx.strokeStyle = '#181b22';
-      ctx.lineWidth = 1.7;
-      ctx.fillStyle = '#15181e';
-      ctx.beginPath();
-      ctx.ellipse(9, -1.5, 2.0, 1.5, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(5.5, -4);
-      ctx.lineTo(13, -3.5);
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = 'rgba(84, 24, 10, 0.34)';
+      ctx.fillRect(-r - 6, -r - 12, r + 1, r + 14);
+      ctx.restore();
       ctx.stroke();
-      // Vertical scar
-      ctx.strokeStyle = 'rgba(92, 54, 48, 0.72)';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(10, 1.5);
-      ctx.lineTo(9.5, 6);
-      ctx.stroke();
-
-      // Lower face dark cloth mask
-      ctx.beginPath();
-      ctx.arc(0, 0, r + 0.5, 0.12, Math.PI - 0.12);
-      ctx.quadraticCurveTo(2, 1, r + 0.5, 0.12);
-      ctx.closePath();
-      fillWithInkTexture(ctx, '#1e2530', '#0c0f15', 2.0, 0.5);
-
-      // Swept ash-gray hair bangs covering back/left eye
-      ctx.fillStyle = '#b4b8bd';
-      ctx.strokeStyle = '#181a1f';
+      ctx.strokeStyle = '#140c09';
       ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.moveTo(-10, -8);
-      ctx.quadraticCurveTo(0, -10, 5, 3);
-      ctx.lineTo(-1, 0);
-      ctx.lineTo(-3, 5);
-      ctx.quadraticCurveTo(-13, 0, -10, -8);
+      ctx.moveTo(-12, -12);
+      ctx.quadraticCurveTo(2, -15, 14, -7);
+      ctx.moveTo(-10, -7);
+      ctx.quadraticCurveTo(3, -10, 14, -4.5);
+      ctx.stroke();
+    } else if (this.role === 'trainer') {
+      // Calm battle-hardened eyes + cheek scar + ash-gray hair lock + tall wrapped face mask + dark turban!
+      ctx.strokeStyle = '#12151c';
+      ctx.lineWidth = 1.9;
+      ctx.fillStyle = '#12151c';
+      ctx.beginPath();
+      ctx.ellipse(9, -1.8, 2.0, 1.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(5.2, -4.5);
+      ctx.lineTo(13.2, -3.8);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(92, 54, 48, 0.78)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(10, 0.5);
+      ctx.lineTo(9.4, 5.2);
+      ctx.stroke();
+
+      // Snug dark wrapped cloth mask high over nose bridge & chin
+      ctx.fillStyle = '#1c2430';
+      ctx.strokeStyle = '#0c0f15';
+      ctx.lineWidth = 2.3;
+      ctx.beginPath();
+      ctx.moveTo(-r - 1, -0.5);
+      ctx.quadraticCurveTo(4, -2.5, r + 1.2, 0.5);
+      ctx.arc(0, 0, r + 1, 0.05, Math.PI - 0.05);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Dark indigo turban wrap
-      const tg = ctx.createLinearGradient(-r, -r - 8, r, -2);
-      tg.addColorStop(0, '#364354');
-      tg.addColorStop(1, '#1a222d');
+      // Sweeping ash-gray hair lock shading left eye
+      ctx.fillStyle = '#b4b8bd';
+      ctx.strokeStyle = '#14171d';
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.moveTo(-r - 2, -3);
-      ctx.quadraticCurveTo(-r - 2, -r - 9, 2, -r - 7);
-      ctx.quadraticCurveTo(r + 4, -r - 5, r + 1, -4);
-      ctx.quadraticCurveTo(0, -9, -r - 2, -3);
+      ctx.moveTo(-11, -7);
+      ctx.quadraticCurveTo(1, -11, 5.5, 2.5);
+      ctx.lineTo(-1, -0.5);
+      ctx.lineTo(-3, 4.5);
+      ctx.quadraticCurveTo(-14, -1, -11, -7);
       ctx.closePath();
-      fillWithInkTexture(ctx, tg, '#0e131a', 2.2, 0.55);
+      ctx.fill();
+      ctx.stroke();
+
+      // Thick folded indigo turban wrap
+      ctx.fillStyle = '#2d3b4d';
+      ctx.strokeStyle = '#0d1118';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-r - 3, -1);
+      ctx.bezierCurveTo(-r - 4, -r - 11, 2, -r - 11, r + 3, -3.5);
+      ctx.quadraticCurveTo(0, -8.5, -r - 3, -1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = 'rgba(10, 14, 22, 0.36)';
+      ctx.fillRect(-r - 6, -r - 12, r + 1, r + 14);
+      ctx.restore();
+      ctx.stroke();
+      ctx.strokeStyle = '#0d1118';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-11, -12);
+      ctx.quadraticCurveTo(2, -15, 14, -7);
+      ctx.stroke();
     } else if (this.role === 'recruit_a') {
-      // Confident half-smirk + raised eyebrow + terracotta headband wrap
-      ctx.fillStyle = '#161312';
+      // Confident half-smirk + raised eyebrow + folded terracotta headwrap
+      ctx.fillStyle = '#140d0a';
       ctx.beginPath();
-      ctx.ellipse(4, 0, 1.8, 2.0, 0, 0, Math.PI * 2);
-      ctx.ellipse(11, 0, 1.8, 2.0, 0, 0, Math.PI * 2);
+      ctx.ellipse(4.2, 0.5, 1.9, 2.1, 0, 0, Math.PI * 2);
+      ctx.ellipse(11, 0.5, 1.9, 2.1, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#161312';
-      ctx.lineWidth = 1.7;
+      ctx.strokeStyle = '#140d0a';
+      ctx.lineWidth = 1.9;
       ctx.beginPath();
-      ctx.moveTo(1, -4.5);
-      ctx.lineTo(6.5, -3);
-      ctx.moveTo(8.5, -5.2);
-      ctx.lineTo(14, -4);
-      ctx.moveTo(4, 6.5);
-      ctx.quadraticCurveTo(9, 8.2, 12.5, 5.5);
+      ctx.moveTo(1, -4.2);
+      ctx.lineTo(6.5, -2.8);
+      ctx.moveTo(8.5, -5.0);
+      ctx.lineTo(14, -3.8);
+      ctx.moveTo(4, 7.0);
+      ctx.quadraticCurveTo(9, 8.6, 12.5, 5.8);
       ctx.stroke();
 
-      const rg = ctx.createLinearGradient(-r, -r - 6, r, -2);
-      rg.addColorStop(0, '#c65a44');
-      rg.addColorStop(1, '#8c3626');
+      ctx.fillStyle = '#bf513c';
+      ctx.strokeStyle = '#140c09';
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.moveTo(-r - 2, -3);
-      ctx.quadraticCurveTo(-r - 2, -r - 7, 1, -r - 5);
-      ctx.quadraticCurveTo(r + 3, -r - 5, r + 1, -4);
-      ctx.quadraticCurveTo(0, -8, -r - 2, -3);
+      ctx.moveTo(-r - 2.5, -0.5);
+      ctx.bezierCurveTo(-r - 3.5, -r - 9.5, 1, -r - 9.5, r + 2.5, -3);
+      ctx.quadraticCurveTo(0, -8, -r - 2.5, -0.5);
       ctx.closePath();
-      fillWithInkTexture(ctx, rg, '#18100c', 2.1, 0.55);
+      ctx.fill();
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = 'rgba(42, 12, 8, 0.32)';
+      ctx.fillRect(-r - 5, -r - 10, r, r + 12);
+      ctx.restore();
+      ctx.stroke();
     } else if (this.role === 'recruit_b') {
-      // Thick scowl + dark bandana + chin stubble/beard!
-      ctx.fillStyle = 'rgba(46, 38, 30, 0.55)';
-      for (let sx = -4; sx <= 12; sx += 3.2) {
-        ctx.fillRect(sx, 7.5 + (sx % 2), 1.4, 3.2);
+      // Heavy beard stubble + furious scowl + thick charcoal tied bandana
+      ctx.fillStyle = 'rgba(42, 34, 28, 0.65)';
+      for (let sx = -5; sx <= 13; sx += 2.8) {
+        ctx.fillRect(sx, 7.2 + (Math.abs(sx) % 2), 1.5, 3.8);
       }
-      ctx.fillStyle = '#151312';
+      ctx.fillStyle = '#140d0a';
       ctx.beginPath();
-      ctx.ellipse(4, -0.5, 2.0, 2.2, 0, 0, Math.PI * 2);
-      ctx.ellipse(11.5, -0.5, 2.0, 2.2, 0, 0, Math.PI * 2);
+      ctx.ellipse(4.2, -0.2, 2.1, 2.2, 0, 0, Math.PI * 2);
+      ctx.ellipse(11.5, -0.2, 2.1, 2.2, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#151312';
-      ctx.lineWidth = 2.0;
+      ctx.strokeStyle = '#140d0a';
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.moveTo(0.5, -4.5);
-      ctx.lineTo(7, -2.2);
-      ctx.moveTo(9, -2.2);
-      ctx.lineTo(14.5, -4.5);
+      ctx.moveTo(0.5, -4.4);
+      ctx.lineTo(7, -1.8);
+      ctx.moveTo(9, -1.8);
+      ctx.lineTo(14.5, -4.4);
       ctx.moveTo(3, 7.2);
-      ctx.lineTo(11, 6.4);
+      ctx.lineTo(11.2, 6.2);
       ctx.stroke();
 
-      // Charcoal headband + tied tail
-      const bg = ctx.createLinearGradient(-r, -r - 4, r, -2);
-      bg.addColorStop(0, '#4a4740');
-      bg.addColorStop(1, '#262420');
+      ctx.fillStyle = '#38342e';
+      ctx.strokeStyle = '#12100d';
+      ctx.lineWidth = 2.3;
       ctx.beginPath();
-      ctx.arc(0, -1, r + 0.8, Math.PI * 1.05, -0.15, false);
-      ctx.quadraticCurveTo(0, -7, -r - 0.8, -1);
+      ctx.moveTo(-r - 2, 0);
+      ctx.bezierCurveTo(-r - 2, -r - 8, 1, -r - 8, r + 2, -2);
+      ctx.quadraticCurveTo(0, -7, -r - 2, 0);
       ctx.closePath();
-      fillWithInkTexture(ctx, bg, '#12110e', 2.0, 0.55);
-      ctx.fillStyle = '#262420';
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#24211d';
       ctx.beginPath();
       ctx.moveTo(-r + 1, -2);
-      ctx.lineTo(-r - 9, -6);
-      ctx.lineTo(-r - 6, 1);
+      ctx.lineTo(-r - 10, -6.5);
+      ctx.lineTo(-r - 6, 1.5);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
     } else {
-      // Soldier: determined eyes + riveted steel kettle helm with nasal bar!
-      ctx.fillStyle = '#151312';
+      // Royal Soldier: Full domed cel-shaded riveted iron kettle-helm + brim + nasal guard!
+      ctx.fillStyle = '#140e0b';
       ctx.beginPath();
-      ctx.ellipse(4, 1, 1.8, 2.0, 0, 0, Math.PI * 2);
-      ctx.ellipse(11, 1, 1.8, 2.0, 0, 0, Math.PI * 2);
+      ctx.ellipse(4.2, 1.5, 1.9, 2.1, 0, 0, Math.PI * 2);
+      ctx.ellipse(11, 1.5, 1.9, 2.1, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      const hg = ctx.createLinearGradient(-r, -r - 4, r, 0);
-      hg.addColorStop(0, '#9ba5b2');
-      hg.addColorStop(0.6, '#656e7a');
-      hg.addColorStop(1, '#3b424d');
+      ctx.fillStyle = '#7e8896';
+      ctx.strokeStyle = '#12151a';
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.arc(0, -3, r + 2.2, Math.PI * 0.98, 0.08, false);
+      ctx.arc(0, -2, r + 2.5, Math.PI * 0.98, 0.06, false);
       ctx.closePath();
-      fillWithInkTexture(ctx, hg, '#14171c', 2.2, 0.4);
+      ctx.fill();
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = 'rgba(20, 24, 32, 0.35)';
+      ctx.fillRect(-r - 4, -r - 6, r + 1, r + 8);
+      ctx.restore();
+      ctx.stroke();
 
-      ctx.fillStyle = '#4e5662';
+      ctx.fillStyle = '#58606d';
       ctx.beginPath();
-      ctx.ellipse(0, -3, r + 6.5, 4.8, -0.04, 0, Math.PI * 2);
+      ctx.ellipse(0, -2, r + 7, 4.8, -0.04, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#707985';
-      ctx.fillRect(5.5, -3, 3.2, 8.5);
-      ctx.strokeRect(5.5, -3, 3.2, 8.5);
+      ctx.fillStyle = '#757e8c';
+      ctx.fillRect(6, -2, 3.4, 9.5);
+      ctx.strokeRect(6, -2, 3.4, 9.5);
     }
 
     ctx.restore();

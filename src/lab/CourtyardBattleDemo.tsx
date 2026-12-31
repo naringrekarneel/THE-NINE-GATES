@@ -281,7 +281,17 @@ const DEFENSE_WAVE_ORDER: Array<{
   { type: 'archer', label: 'Wave 4 · Demon Archer', speed: 245, dmg: 14, mass: 1.1 },
 ];
 
-export const CourtyardBattleDemo: React.FC = () => {
+export interface CourtyardBattleDemoProps {
+  embedded?: boolean;
+  onVictoryContinue?: () => void;
+  onBackToMenu?: () => void;
+}
+
+export const CourtyardBattleDemo: React.FC<CourtyardBattleDemoProps> = ({
+  embedded = false,
+  onVictoryContinue,
+  onBackToMenu,
+}) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const advanceIntroRef = useRef<() => void>(() => {});
@@ -2749,19 +2759,38 @@ export const CourtyardBattleDemo: React.FC = () => {
             &ldquo;The Ashen Keeper withdraws behind his broken gate... watching.&rdquo;
           </p>
           <div className="mt-7 flex flex-wrap justify-center gap-3">
+            {onVictoryContinue && (
+              <button
+                type="button"
+                onClick={onVictoryContinue}
+                className="border border-[#f5d076] bg-[#f5d076]/25 px-7 py-2.5 font-display text-xs uppercase tracking-[0.26em] text-[#fff6dc] hover:bg-[#f5d076]/38"
+              >
+                Continue Story →
+              </button>
+            )}
             <button
               type="button"
               onClick={() => restartAllRef.current()}
               className="border border-[#f5d076] bg-[#f5d076]/20 px-7 py-2.5 font-display text-xs uppercase tracking-[0.26em] text-[#fff6dc] hover:bg-[#f5d076]/32"
             >
-              Replay Demo
+              Replay Battle
             </button>
-            <a
-              href="./"
-              className="border border-[#33405b] bg-[#090b10]/85 px-7 py-2.5 font-display text-xs uppercase tracking-[0.26em] text-[#b9c2d6] hover:border-[#f5d076]/60 hover:text-[#f5d076]"
-            >
-              ← Main Game
-            </a>
+            {embedded && onBackToMenu ? (
+              <button
+                type="button"
+                onClick={onBackToMenu}
+                className="border border-[#33405b] bg-[#090b10]/85 px-7 py-2.5 font-display text-xs uppercase tracking-[0.26em] text-[#b9c2d6] hover:border-[#f5d076]/60 hover:text-[#f5d076]"
+              >
+                ← Main Menu
+              </button>
+            ) : (
+              <a
+                href="./"
+                className="border border-[#33405b] bg-[#090b10]/85 px-7 py-2.5 font-display text-xs uppercase tracking-[0.26em] text-[#b9c2d6] hover:border-[#f5d076]/60 hover:text-[#f5d076]"
+              >
+                ← Main Game
+              </a>
+            )}
           </div>
         </div>
       )}
@@ -2832,12 +2861,22 @@ export const CourtyardBattleDemo: React.FC = () => {
             </>
           )}
         </div>
-        <a
-          href="./"
-          className="pointer-events-auto border border-[#33405b] bg-[#090b10]/75 px-2.5 py-0.5 text-[9px] text-[#b9c2d6] hover:border-[#f5d076]/60 hover:text-[#f5d076]"
-        >
-          ← Main Game
-        </a>
+        {embedded && onBackToMenu ? (
+          <button
+            type="button"
+            onClick={onBackToMenu}
+            className="pointer-events-auto border border-[#33405b] bg-[#090b10]/75 px-2.5 py-0.5 text-[9px] text-[#b9c2d6] hover:border-[#f5d076]/60 hover:text-[#f5d076]"
+          >
+            ← Main Menu
+          </button>
+        ) : (
+          <a
+            href="./"
+            className="pointer-events-auto border border-[#33405b] bg-[#090b10]/75 px-2.5 py-0.5 text-[9px] text-[#b9c2d6] hover:border-[#f5d076]/60 hover:text-[#f5d076]"
+          >
+            ← Main Game
+          </a>
+        )}
       </div>
     </div>
   );

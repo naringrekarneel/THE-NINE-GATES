@@ -4,6 +4,7 @@ interface ChapterSelectModalProps {
   onSelectPart1: () => void;
   onSelectDuel: () => void;
   onSelectPart2: () => void;
+  onSelectCourtyard: () => void;
   onSelectCh2: () => void;
   onClose: () => void;
 }
@@ -12,6 +13,7 @@ export const ChapterSelectModal: React.FC<ChapterSelectModalProps> = ({
   onSelectPart1,
   onSelectDuel,
   onSelectPart2,
+  onSelectCourtyard,
   onSelectCh2,
   onClose,
 }) => {
@@ -24,7 +26,7 @@ export const ChapterSelectModal: React.FC<ChapterSelectModalProps> = ({
       tag: 'Cutscene',
     },
     {
-      roman: 'I·⚔',
+      roman: 'I·⚔1',
       title: 'Tether vs. The Veteran Trainer',
       desc: 'Hard sparring trial with 5 combat missions, parry signals & defense bar.',
       action: onSelectDuel,
@@ -38,9 +40,16 @@ export const ChapterSelectModal: React.FC<ChapterSelectModalProps> = ({
       tag: 'Cutscene',
     },
     {
+      roman: 'I·⚔2',
+      title: 'The First Courtyard Battle (Ashen Keeper Siege)',
+      desc: 'Shield-wall defense, meteor crater, Recruit A & B, and 1v1 Demon Assault.',
+      action: onSelectCourtyard,
+      tag: 'Playable',
+    },
+    {
       roman: 'II',
       title: 'Before the Next Blow',
-      desc: 'Chapter II cutscene (1080p) — following Chapter I Part II.',
+      desc: 'Chapter II cutscene (1080p) — following the First Courtyard Battle.',
       action: onSelectCh2,
       tag: 'Cutscene',
     },

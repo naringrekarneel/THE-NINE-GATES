@@ -46,6 +46,14 @@ const EXTRAS_ITEMS: ExtraItem[] = [
     note: 'Warm, gentle mother in a patterned crimson shawl and indigo embroidered skirt, wearing her golden pendant and quietly concealing a dagger beneath her sash.',
   },
   {
+    id: 'ashen-keeper',
+    title: 'Demon I — The Ashen Keeper',
+    role: 'Commander · Guardian of the Dying Flame',
+    image: './assets/refs/ashen_keeper.jpg',
+    note: 'Commanding the first courtyard siege from behind his demon army with a broken temple-wheel halo, swinging bronze bells, ember claws, and chained lantern.',
+    wide: true,
+  },
+  {
     id: 'training-ground',
     title: 'The Training Ground',
     role: 'Environment Concept · Act I',

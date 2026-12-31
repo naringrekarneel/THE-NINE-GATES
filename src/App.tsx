@@ -1,11 +1,18 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { CutscenePlayer } from './components/CutscenePlayer';
 import { TitleScreen } from './components/TitleScreen';
+import { CourtyardBattleDemo } from './lab/CourtyardBattleDemo';
 import { DemoDuelLab } from './lab/DemoDuelLab';
 import { soundSynth } from './game/soundSynth';
 import { SaveData, loadSave, resetSave, updateSave } from './utils/saveState';
 
-type ScreenMode = 'title' | 'cutscene' | 'duel' | 'cutscene_part2' | 'cutscene_ch2';
+type ScreenMode =
+  | 'title'
+  | 'cutscene'
+  | 'duel'
+  | 'cutscene_part2'
+  | 'courtyard'
+  | 'cutscene_ch2';
 
 export const App: React.FC = () => {
   const [screen, setScreen] = useState<ScreenMode>('title');
@@ -37,6 +44,11 @@ export const App: React.FC = () => {
     setScreen('cutscene_part2');
   }, []);
 
+  const handleStartCourtyard = useCallback(() => {
+    setSave(updateSave({ prologueCompleted: true }));
+    setScreen('courtyard');
+  }, []);
+
   const handleStartCh2 = useCallback(() => {
     setSave(updateSave({ prologueCompleted: true }));
     setScreen('cutscene_ch2');
@@ -60,6 +72,7 @@ export const App: React.FC = () => {
           onStartNewGame={handleStartNewGame}
           onStartDuel={handleStartDuel}
           onStartPart2={handleStartPart2}
+          onStartCourtyard={handleStartCourtyard}
           onStartCh2={handleStartCh2}
           onResetSave={handleResetSave}
           muted={muted}
@@ -91,17 +104,26 @@ export const App: React.FC = () => {
         />
       )}
 
-      {/* Chapter I · Part II Cutscene (Prayer) -> Chapter II Cutscene */}
+      {/* Chapter I · Part II Cutscene (Prayer) -> First Courtyard Battle */}
       {screen === 'cutscene_part2' && (
         <CutscenePlayer
           key="part2"
           src="./assets/cutscenes/chapter1_part2.mp4"
           subtitle="The Nine Gates · Chapter I · Part II"
           title="The Courtyard Before Dawn"
-          skipLabel="Next Cutscene →"
+          skipLabel="Enter Courtyard Battle →"
           muted={muted}
           onToggleMute={handleToggleMute}
-          onComplete={handleStartCh2}
+          onComplete={handleStartCourtyard}
+        />
+      )}
+
+      {/* Chapter I · First Courtyard Battle (Ashen Keeper + Recruit A/B + Demon Army) -> Chapter II */}
+      {screen === 'courtyard' && (
+        <CourtyardBattleDemo
+          embedded
+          onVictoryContinue={handleStartCh2}
+          onBackToMenu={handleReturnTitle}
         />
       )}
 

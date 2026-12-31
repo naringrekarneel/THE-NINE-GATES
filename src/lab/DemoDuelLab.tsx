@@ -18,15 +18,15 @@ import {
   loadKeyBindings,
   mouseButtonToCode,
 } from '../utils/keyBindings';
+import { HumanCharacterRig } from '../rig/HumanCastRigs';
+import { RigAction } from '../rig/Skeleton2D';
 import {
   ActionState,
   POSES,
   RigPose,
   lerpPose,
-  renderCombatRig,
   sampleDodgePose,
   sampleJumpPose,
-  sampleRunPose,
 } from './combatRig';
 import {
   TRAINER_POSES,
@@ -34,8 +34,6 @@ import {
   TrainerPose,
   getTrainerStaffSegment,
   lerpTrainerPose,
-  renderTrainerRig,
-  sampleTrainerWalk,
 } from './trainerRig';
 
 interface Spark {
@@ -269,13 +267,11 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
     const resizeObserver = new ResizeObserver(resizeCanvas);
     resizeObserver.observe(container);
 
-    // Load exact illustrated arena backdrop & heads
+    // Load exact illustrated arena backdrop & semi-realistic skeletal rigs!
     const arenaBg = new Image();
     arenaBg.src = './assets/training-arena.webp';
-    const pHead = new Image();
-    pHead.src = './assets/sprites/protagonist_head.webp';
-    const tHead = new Image();
-    tHead.src = './assets/sprites/trainer_head.webp';
+    const duelPlayerRig = new HumanCharacterRig('protagonist', 1.15);
+    const duelTrainerRig = new HumanCharacterRig('trainer', 1.18);
 
     // Core simulation variables
     let px = 380;
@@ -604,27 +600,21 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
     window.addEventListener('mouseup', onMouseUp);
     window.addEventListener('contextmenu', onCtx);
 
-    const getPlayerPose = (): RigPose => {
-      if (pAction === 'DODGE') return sampleDodgePose(Math.min(1, pTimer / pDur));
-      if (pAction === 'HURT') return POSES.hurt;
-      if (pAction === 'PARRY') return POSES.parry;
-      if (pAction === 'BLOCK') return POSES.block;
-      if (pAction === 'ATTACK_1' || pAction === 'ATTACK_2' || pAction === 'ATTACK_3') {
-        const p = Math.min(1, pTimer / pDur);
-        const [wind, active] =
-          pAction === 'ATTACK_1'
-            ? [POSES.atk1Wind, POSES.atk1Active]
-            : pAction === 'ATTACK_2'
-            ? [POSES.atk2Wind, POSES.atk2Active]
-            : [POSES.atk3Wind, POSES.atk3Active];
-        if (p < 0.28) return lerpPose(POSES.idle, wind, p / 0.28);
-        if (p < 0.56) return lerpPose(wind, active, (p - 0.28) / 0.28);
-        return lerpPose(active, POSES.idle, (p - 0.56) / 0.44);
-      }
-      if (!pGrounded) return sampleJumpPose(pvy);
-      if (Math.abs(pvx) > 25) return sampleRunPose(elapsed);
-      const br = Math.sin(elapsed * 2.8) * 0.02;
-      return { ...POSES.idle, scaleY: 1 + br, squashX: 1 - br * 0.4 };
+    const toPlayerRigAction = (act: ActionState): RigAction => {
+      if (act === 'ATTACK_1') return 'ATTACK';
+      if (act === 'ATTACK_2') return 'ATTACK_2';
+      if (act === 'ATTACK_3') return 'ATTACK_3';
+      return act;
+    };
+
+    const toTrainerRigAction = (act: TrainerAction): RigAction => {
+      if (act === 'HIGH_SWING') return 'ATTACK';
+      if (act === 'LOW_SWEEP') return 'ATTACK_2';
+      if (act === 'THRUST') return 'ATTACK_3';
+      if (act === 'BACKSTEP') return 'DODGE';
+      if (act === 'DEFLECT') return 'BLOCK';
+      if (act === 'STAGGER') return 'STAGGER';
+      return Math.abs(tvx) > 25 ? 'WALK' : 'IDLE';
     };
 
     const getTrainerPose = (): TrainerPose => {
@@ -643,10 +633,12 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
         if (p < 0.70) return lerpTrainerPose(wind, active, (p - 0.46) / 0.16);
         return lerpTrainerPose(active, TRAINER_POSES.idle, (p - 0.70) / 0.30);
       }
-      if (Math.abs(tvx) > 25 && tGrounded) return sampleTrainerWalk(elapsed);
       const br = Math.sin(elapsed * 2.2 + 1) * 0.016;
       return { ...TRAINER_POSES.idle, scaleY: 1 + br, squashX: 1 - br * 0.35 };
     };
+    void POSES;
+    void lerpPose;
+    void sampleJumpPose;
 
     let rafId = 0;
     let last = performance.now();
@@ -1081,6 +1073,10 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
           texts[i].y -= 48 * dt;
           if (texts[i].life >= texts[i].maxLife) texts.splice(i, 1);
         }
+
+        // Update semi-realistic skeletal rigs for Tether & Veteran Trainer
+        duelPlayerRig.update(dt, elapsed, px, py, pvx, pFacing, toPlayerRigAction(pAction));
+        duelTrainerRig.update(dt, elapsed, tx, ty, tvx, tFacing, toTrainerRigAction(tAction));
       }
 
       // ===== RESPONSIVE FULL-VIEWPORT RENDER =====
@@ -1171,59 +1167,48 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
       ctx.ellipse(tx, FLOOR_Y + 4, 54, 11, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Ghosts
+      // Motion dash ghosts using semi-realistic rigs
       for (const gh of ghosts) {
-        if (gh.who === 'player' && gh.pPose) {
-          renderCombatRig({
+        if (gh.who === 'player') {
+          ctx.save();
+          ctx.translate(gh.x - px, gh.y - py);
+          duelPlayerRig.render({
             ctx,
-            x: gh.x,
-            y: gh.y,
-            facing: gh.facing,
-            pose: gh.pPose,
-            mode: 'mortal',
-            headImg: pHead,
             time: elapsed,
-            alpha: gh.alpha,
-            ghostMode: true,
+            action: 'DODGE',
+            facing: gh.facing,
+            alpha: gh.alpha * 0.7,
           });
-        } else if (gh.who === 'trainer' && gh.tPose) {
-          renderTrainerRig({
+          ctx.restore();
+        } else if (gh.who === 'trainer') {
+          ctx.save();
+          ctx.translate(gh.x - tx, gh.y - ty);
+          duelTrainerRig.render({
             ctx,
-            x: gh.x,
-            y: gh.y,
-            facing: gh.facing,
-            pose: gh.tPose,
-            headImg: tHead,
             time: elapsed,
-            alpha: gh.alpha,
+            action: 'DODGE',
+            facing: gh.facing,
+            alpha: gh.alpha * 0.7,
           });
+          ctx.restore();
         }
       }
 
-      // Render Trainer
+      // Render Veteran Trainer (semi-realistic skeletal rig)
       const tProg = tTimer / Math.max(0.01, tDur);
       const tPhaseTele =
         (tAction === 'HIGH_SWING' || tAction === 'LOW_SWEEP' || tAction === 'THRUST') &&
         tProg < 0.46;
-      const telegraph: '' | 'HIGH' | 'LOW' | 'THRUST' = tPhaseTele
-        ? tAction === 'HIGH_SWING'
-          ? 'HIGH'
-          : tAction === 'LOW_SWEEP'
-          ? 'LOW'
-          : 'THRUST'
-        : '';
 
-      renderTrainerRig({
+      duelTrainerRig.render({
         ctx,
-        x: tx,
-        y: ty,
-        facing: tFacing,
-        pose: getTrainerPose(),
-        headImg: tHead,
         time: elapsed,
-        telegraph,
-        guarding: tAction === 'DEFLECT',
-        iframe: tAction === 'BACKSTEP',
+        action: toTrainerRigAction(tAction),
+        actionProg: tProg,
+        vx: tvx,
+        facing: tFacing,
+        isBlocking: tAction === 'DEFLECT',
+        alpha: 1,
       });
 
       // Diegetic attack-type signal above Trainer so parryable vs jump vs dodge reads instantly!
@@ -1364,20 +1349,18 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
         ctx.restore();
       }
 
-      // Render Protagonist
-      renderCombatRig({
+      // Render Protagonist Tether (semi-realistic skeletal rig)
+      duelPlayerRig.render({
         ctx,
-        x: px,
-        y: py,
-        facing: pFacing,
-        pose: getPlayerPose(),
-        mode: 'mortal',
-        headImg: pHead,
         time: elapsed,
-        alpha: pInvuln > 0 && Math.sin(elapsed * 42) < 0 ? 0.5 : 1,
+        action: toPlayerRigAction(pAction),
+        actionProg: Math.min(1, pTimer / Math.max(0.01, pDur)),
+        vx: pvx,
+        facing: pFacing,
+        alpha: pInvuln > 0 && Math.sin(elapsed * 42) < 0 ? 0.55 : 1,
         isBlocking,
         isParry: pAction === 'PARRY',
-        isIframe: pAction === 'DODGE',
+        flash: pAction === 'HURT' ? 0.2 : 0,
       });
 
       // Protagonist slash smear

@@ -14,6 +14,7 @@ interface TitleScreenProps {
   onStartNewGame: () => void;
   onStartDuel: () => void;
   onStartPart2: () => void;
+  onStartCourtyard: () => void;
   onStartCh2: () => void;
   onResetSave: () => void;
   muted: boolean;
@@ -41,6 +42,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onStartNewGame,
   onStartDuel,
   onStartPart2,
+  onStartCourtyard,
   onStartCh2,
   onResetSave,
   muted,
@@ -114,7 +116,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
     if (item.disabled) return;
     switch (item.id) {
       case 'continue':
-        onStartPart2();
+        onStartCourtyard();
         break;
       case 'new-game':
         onStartNewGame();
@@ -364,6 +366,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           onSelectPart2={() => {
             setModal('none');
             onStartPart2();
+          }}
+          onSelectCourtyard={() => {
+            setModal('none');
+            onStartCourtyard();
           }}
           onSelectCh2={() => {
             setModal('none');

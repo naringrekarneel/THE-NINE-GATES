@@ -23,6 +23,7 @@ import {
   sampleJumpPose,
   sampleRunPose,
 } from './combatRig';
+import { AshenKeeperController } from './ashenKeeperRig';
 import {
   DemonPoseKind,
   DemonUnitType,
@@ -31,7 +32,6 @@ import {
   drawMoltenCrater,
   drawSunOvalShield,
   loadCourtyardSprites,
-  renderCrispAshenKeeper,
   renderRealisticAllySprite,
   renderRoyalDefender,
   renderWalkingDemon,
@@ -458,14 +458,30 @@ export const CourtyardBattleDemo: React.FC = () => {
     let timingZone: 'none' | 'red' | 'yellow' | 'green' = 'none';
 
     // ===== METEOR FIREBALL & PERSISTENT MOLTEN CRATER STATE =====
+    const keeper = new AshenKeeperController(KEEPER_X, KEEPER_Y, 1.04, -1);
     let fbTimer = 0;
+    let fbFlightTimer = 0;
+    let fbStartX = KEEPER_X - 45;
+    let fbStartY = KEEPER_Y - 220;
     let fbCastCharge = 0;
-    let fbThrowProg = 0;
     let fbActive = false;
     let fbX = KEEPER_X;
     let fbY = KEEPER_Y - 110;
     let fbAngle = 2.5;
     let fbImpacted = false;
+
+    keeper.setCallbacks({
+      onFireballLaunch: (hx, hy) => {
+        if (phase !== 'FIREBALL' || fbImpacted) return;
+        fbActive = true;
+        fbFlightTimer = 0;
+        fbStartX = hx;
+        fbStartY = hy;
+        fbX = hx;
+        fbY = hy;
+        soundSynth.playBossSlam();
+      },
+    });
     let wallBroken = false;
     let crater = { active: false, x: WALL_X + 60, age: 0 };
     let droppedSpear = { active: false, x: 0, y: 0, vx: 0, vy: 0, rot: 0, vrot: 0 };
@@ -710,12 +726,14 @@ export const CourtyardBattleDemo: React.FC = () => {
       timingZone = 'none';
       timingNorm = 0;
       fbTimer = 0;
+      fbFlightTimer = 0;
       fbCastCharge = 0;
-      fbThrowProg = 0;
       fbActive = false;
       fbX = KEEPER_X - 50;
       fbY = KEEPER_Y - 125;
       fbImpacted = false;
+      keeper.reset(KEEPER_X, KEEPER_Y, -1);
+      keeper.triggerCastFireball();
       showDialogue(
         {
           speaker: 'trainer',
@@ -853,6 +871,7 @@ export const CourtyardBattleDemo: React.FC = () => {
       arrows.length = 0;
       flashAlpha = 0;
       camPanX = 0;
+      keeper.reset(KEEPER_X, KEEPER_Y, -1);
       setBanner('SCENE 1 · THE ASHEN KEEPER ARRIVES', 2.6);
       soundSynth.playTempleBell();
     };
@@ -1130,6 +1149,13 @@ export const CourtyardBattleDemo: React.FC = () => {
       if (phase !== 'FIREBALL') {
         camPanX = camState.panX;
       }
+      // Update reconstructed Ashen Keeper on the elevated balcony (stays strictly behind his army!)
+      const keeperTargetX = phase === 'FIREBALL' ? KEEPER_X : KEEPER_X + Math.sin(elapsed * 0.45) * 26;
+      const keeperMove =
+        phase === 'FIREBALL'
+          ? 0
+          : Math.max(-0.55, Math.min(0.55, (keeperTargetX - keeper.x) / 42));
+      keeper.update(dt, elapsed, Math.abs(keeperMove) > 0.04 ? keeperMove : 0, 88, false);
       if (waveUnit && !waveUnit.dead) {
         waveWalkPhase += dt * (waveUnit.type === 'guard' ? 8.2 : waveUnit.type === 'archer' ? 13 : 15.5);
       }
@@ -1322,31 +1348,22 @@ export const CourtyardBattleDemo: React.FC = () => {
         // ===== SCENE 3: METEOR-LIKE FIREBALL & MOLTEN CRATER =====
         if (phase === 'FIREBALL') {
           fbTimer += dt;
-          if (fbTimer < 1.55) {
-            fbCastCharge = Math.min(1, fbTimer / 1.5);
-            fbThrowProg = 0;
+          fbCastCharge = keeper.getCastCharge();
+          if (!fbActive && !fbImpacted) {
             camPanX = -58 * fbCastCharge;
-            if (Math.random() < 0.6) {
-              addSparks(KEEPER_X + 75, KEEPER_Y - 275, 2, '#ff9836', 140, -70);
-              addSmoke(KEEPER_X + 70, KEEPER_Y - 270, 1);
+            if (fbCastCharge > 0.08 && Math.random() < 0.72) {
+              addSparks(keeper.castHandWorld.x, keeper.castHandWorld.y, 2, '#ff9836', 140, -70);
+              addSmoke(keeper.castHandWorld.x, keeper.castHandWorld.y, 1);
             }
-          } else if (!fbImpacted) {
-            fbThrowProg = Math.min(1, (fbTimer - 1.55) / 0.25);
-            if (!fbActive) {
-              fbActive = true;
-              fbX = KEEPER_X - 45;
-              fbY = KEEPER_Y - 220;
-              soundSynth.playBossSlam();
-            }
-            const t = Math.min(1, (fbTimer - 1.55) / 0.72);
-            const startX = KEEPER_X - 45;
-            const startY = KEEPER_Y - 220;
+          } else if (fbActive && !fbImpacted) {
+            fbFlightTimer += dt;
+            const t = Math.min(1, fbFlightTimer / 0.72);
             const endX = WALL_X + 75;
             const endY = FLOOR_Y - 26;
             const prevX = fbX;
             const prevY = fbY;
-            fbX = startX + (endX - startX) * t;
-            fbY = startY + (endY - startY) * t - Math.sin(t * Math.PI) * 105;
+            fbX = fbStartX + (endX - fbStartX) * t;
+            fbY = fbStartY + (endY - fbStartY) * t - Math.sin(t * Math.PI) * 105;
             fbAngle = Math.atan2(fbY - prevY, fbX - prevX);
             camPanX = (0.5 - t) * 76;
 
@@ -1357,7 +1374,6 @@ export const CourtyardBattleDemo: React.FC = () => {
               fbImpacted = true;
               fbActive = false;
               fbCastCharge = 0;
-              fbThrowProg = 0;
               gsap.fromTo(camState, { panX: -28 }, { panX: 0, duration: 0.75, ease: 'elastic.out(1, 0.45)' });
               wallBroken = true;
               wallSoldiersFallen = true;
@@ -1937,25 +1953,14 @@ export const CourtyardBattleDemo: React.FC = () => {
       ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
       // Distant siege haze behind the fortress balcony
-      const skyGlow = ctx.createRadialGradient(KEEPER_X, KEEPER_Y - 100, 30, KEEPER_X, KEEPER_Y - 70, 380);
-      skyGlow.addColorStop(0, `rgba(255, 112, 38, ${0.24 + fbCastCharge * 0.45})`);
+      const skyGlow = ctx.createRadialGradient(keeper.x, KEEPER_Y - 100, 30, keeper.x, KEEPER_Y - 70, 380);
+      skyGlow.addColorStop(0, `rgba(255, 112, 38, ${0.24 + keeper.getCastCharge() * 0.45})`);
       skyGlow.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = skyGlow;
       ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-      // ===== CRISP, RAZOR-SHARP HAND-INKED DEMON I — THE ASHEN KEEPER (ZERO JPEG pixelation, NO boss bar!) =====
-      const keeperPace = phase === 'FIREBALL' ? 0 : Math.sin(elapsed * 0.55) * 32;
-      const keeperWalkPhase = phase === 'FIREBALL' ? 0 : elapsed * 3.1;
-      renderCrispAshenKeeper({
-        ctx,
-        x: KEEPER_X + keeperPace,
-        y: KEEPER_Y,
-        scale: 1.15,
-        time: elapsed,
-        walkPhase: keeperWalkPhase,
-        castCharge: fbCastCharge,
-        throwProg: fbThrowProg,
-      });
+      // ===== RECONSTRUCTED DEMON I — THE ASHEN KEEPER (full bone rig + secondary physics, NO boss bar!) =====
+      keeper.render({ ctx, groundY: KEEPER_Y + 6, time: elapsed });
 
       // SOLID 100%-OPAQUE WALKING demon army standing behind the far courtyard line (REAL moving legs!)
       const armyShift = phase === 'OUTRO' ? retreatShift : 0;
@@ -2460,6 +2465,7 @@ export const CourtyardBattleDemo: React.FC = () => {
       ro.disconnect();
       physics.destroy();
       gsap.killTweensOf(camState);
+      gsap.killTweensOf(keeper);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('mousedown', onMouseDown);

@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { App } from './App';
+import { AshenKeeperTestLab } from './lab/AshenKeeperTestLab';
 import { CombatActionLab } from './lab/CombatActionLab';
 import { CourtyardBattleDemo } from './lab/CourtyardBattleDemo';
 import { DemoDuelLab } from './lab/DemoDuelLab';
@@ -19,6 +20,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <DemoDuelLab />
     ) : labMode === 'courtyard' ? (
       <CourtyardBattleDemo />
+    ) : labMode === 'keeper' ? (
+      <AshenKeeperTestLab />
     ) : (
       <App />
     )}

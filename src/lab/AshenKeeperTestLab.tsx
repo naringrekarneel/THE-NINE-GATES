@@ -1,0 +1,682 @@
+import gsap from 'gsap';
+import React, { useEffect, useRef, useState } from 'react';
+import { soundSynth } from '../game/soundSynth';
+import { AshenKeeperController, AshenKeeperState } from './ashenKeeperRig';
+import { drawMeteorFireball, drawMoltenCrater } from './courtyardRigs';
+
+interface LabSpark {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  size: number;
+  color: string;
+}
+
+interface LabSmoke {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  r: number;
+  life: number;
+  maxLife: number;
+}
+
+interface LabShockwave {
+  x: number;
+  y: number;
+  r: number;
+  maxR: number;
+  life: number;
+  maxLife: number;
+  color: string;
+}
+
+interface LabFireball {
+  active: boolean;
+  startX: number;
+  startY: number;
+  targetX: number;
+  targetY: number;
+  x: number;
+  y: number;
+  angle: number;
+  t: number;
+}
+
+interface Telemetry {
+  state: AshenKeeperState;
+  facing: 1 | -1;
+  vx: number;
+  castX: number;
+  castY: number;
+  finalFlame: boolean;
+  fps: number;
+}
+
+const LOGICAL_W = 1280;
+const LOGICAL_H = 680;
+const GROUND_Y = 556;
+const CENTER_X = 660;
+const HOVER_Y = 524;
+
+export const AshenKeeperTestLab: React.FC = () => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  const actionsRef = useRef({
+    idle: () => {},
+    cast: () => {},
+    hit: () => {},
+    toggleFinalFlame: () => {},
+    togglePatrol: () => {},
+    toggleBones: () => {},
+    toggleZoom: () => {},
+    reset: () => {},
+  });
+
+  const [showBones, setShowBones] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
+  const [patrol, setPatrol] = useState(false);
+  const [showRef, setShowRef] = useState(false);
+  const [finalFlame, setFinalFlame] = useState(false);
+  const [telemetry, setTelemetry] = useState<Telemetry>({
+    state: 'IDLE',
+    facing: -1,
+    vx: 0,
+    castX: 0,
+    castY: 0,
+    finalFlame: false,
+    fps: 60,
+  });
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const arenaBg = new Image();
+    arenaBg.src = './assets/training-arena.webp';
+
+    const keeper = new AshenKeeperController(CENTER_X, HOVER_Y, 1.38, -1);
+
+    const stateRef = {
+      showBones: false,
+      zoomed: false,
+      zoomCur: 1.0,
+      patrol: false,
+      patrolDir: -1 as 1 | -1,
+      shakeTime: 0,
+      shakeMag: 0,
+      flashAlpha: 0,
+      craterActive: false,
+      craterX: 300,
+      craterAge: 0,
+    };
+
+    const keys = new Set<string>();
+    const sparks: LabSpark[] = [];
+    const smokes: LabSmoke[] = [];
+    const waves: LabShockwave[] = [];
+    const fb: LabFireball = {
+      active: false,
+      startX: 0,
+      startY: 0,
+      targetX: 0,
+      targetY: 0,
+      x: 0,
+      y: 0,
+      angle: 0,
+      t: 0,
+    };
+
+    const addSparks = (x: number, y: number, count: number, color: string, speed: number, lift = 180) => {
+      for (let i = 0; i < count; i++) {
+        if (sparks.length > 260) break;
+        const a = Math.random() * Math.PI * 2;
+        const sp = (0.35 + Math.random() * 0.65) * speed;
+        sparks.push({
+          x,
+          y,
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp - lift,
+          life: 0,
+          maxLife: 0.35 + Math.random() * 0.55,
+          size: 1.8 + Math.random() * 3.4,
+          color,
+        });
+      }
+    };
+
+    const addSmoke = (x: number, y: number, count: number) => {
+      for (let i = 0; i < count; i++) {
+        if (smokes.length > 90) break;
+        smokes.push({
+          x: x + (Math.random() - 0.5) * 32,
+          y: y + (Math.random() - 0.5) * 18,
+          vx: (Math.random() - 0.5) * 38,
+          vy: -32 - Math.random() * 58,
+          r: 14 + Math.random() * 20,
+          life: 0,
+          maxLife: 0.8 + Math.random() * 0.8,
+        });
+      }
+    };
+
+    keeper.setCallbacks({
+      onFireballLaunch: (hx, hy) => {
+        fb.active = true;
+        fb.startX = hx;
+        fb.startY = hy;
+        fb.targetX = keeper.facing < 0 ? Math.max(150, keeper.x - 420) : Math.min(LOGICAL_W - 150, keeper.x + 420);
+        fb.targetY = GROUND_Y - 12;
+        fb.x = hx;
+        fb.y = hy;
+        fb.t = 0;
+        soundSynth.playBossSlam();
+      },
+    });
+
+    const triggerCast = () => {
+      stateRef.patrol = false;
+      setPatrol(false);
+      keeper.triggerCastFireball();
+      soundSynth.playBossTelegraph();
+    };
+
+    const triggerHit = () => {
+      keeper.triggerHit(keeper.facing < 0 ? 1 : -1);
+      addSparks(keeper.x, keeper.y - 170 * keeper.scale, 18, '#ffd478', 240, 110);
+      stateRef.shakeTime = 0.22;
+      stateRef.shakeMag = 7;
+      soundSynth.playHit(true);
+    };
+
+    const toggleFinalFlame = () => {
+      const next = !keeper.finalFlame;
+      keeper.setFinalFlame(next);
+      setFinalFlame(next);
+      if (next) {
+        addSparks(keeper.x, keeper.y - 190 * keeper.scale, 36, '#ff8f2e', 310, 180);
+        waves.push({
+          x: keeper.x,
+          y: keeper.y - 190 * keeper.scale,
+          r: 16,
+          maxR: 250,
+          life: 0,
+          maxLife: 0.48,
+          color: '#ff9632',
+        });
+        soundSynth.playTempleBell();
+      }
+    };
+
+    const togglePatrol = () => {
+      stateRef.patrol = !stateRef.patrol;
+      setPatrol(stateRef.patrol);
+    };
+
+    const toggleBones = () => {
+      stateRef.showBones = !stateRef.showBones;
+      setShowBones(stateRef.showBones);
+    };
+
+    const toggleZoom = () => {
+      stateRef.zoomed = !stateRef.zoomed;
+      setZoomed(stateRef.zoomed);
+    };
+
+    const resetLab = () => {
+      stateRef.patrol = false;
+      stateRef.craterActive = false;
+      stateRef.craterAge = 0;
+      stateRef.flashAlpha = 0;
+      fb.active = false;
+      sparks.length = 0;
+      smokes.length = 0;
+      waves.length = 0;
+      keeper.setFinalFlame(false);
+      setFinalFlame(false);
+      setPatrol(false);
+      keeper.reset(CENTER_X, HOVER_Y, -1);
+    };
+
+    actionsRef.current = {
+      idle: () => {
+        stateRef.patrol = false;
+        setPatrol(false);
+        keeper.state = keeper.finalFlame ? 'FINAL_FLAME' : 'IDLE';
+      },
+      cast: triggerCast,
+      hit: triggerHit,
+      toggleFinalFlame,
+      togglePatrol,
+      toggleBones,
+      toggleZoom,
+      reset: resetLab,
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const code = e.code;
+      if (['ArrowLeft', 'ArrowRight', 'Space'].includes(code)) e.preventDefault();
+      keys.add(code);
+      if (code === 'KeyF' || code === 'Space') triggerCast();
+      else if (code === 'KeyH') triggerHit();
+      else if (code === 'KeyT') toggleFinalFlame();
+      else if (code === 'KeyP') togglePatrol();
+      else if (code === 'KeyB') toggleBones();
+      else if (code === 'KeyZ') toggleZoom();
+      else if (code === 'KeyR') resetLab();
+    };
+    const onKeyUp = (e: KeyboardEvent) => keys.delete(e.code);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+
+    let dpr = 1;
+    let viewW = 1280;
+    let viewH = 720;
+    const resize = () => {
+      const rect = canvas.getBoundingClientRect();
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      viewW = Math.max(1, Math.round(rect.width));
+      viewH = Math.max(1, Math.round(rect.height));
+      canvas.width = Math.round(viewW * dpr);
+      canvas.height = Math.round(viewH * dpr);
+    };
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(canvas);
+
+    let rafId = 0;
+    let lastTs = performance.now();
+    let elapsed = 0;
+    let fpsAccum = 0;
+    let fpsFrames = 0;
+    let lastTelemetryTs = 0;
+    let currentFps = 60;
+
+    const tick = (ts: number) => {
+      const dt = Math.min((ts - lastTs) / 1000, 0.05);
+      lastTs = ts;
+      elapsed += dt;
+      fpsAccum += dt;
+      fpsFrames += 1;
+      if (fpsAccum >= 0.4) {
+        currentFps = Math.round(fpsFrames / fpsAccum);
+        fpsAccum = 0;
+        fpsFrames = 0;
+      }
+
+      // Smooth zoom transition
+      const targetZoom = stateRef.zoomed ? 1.42 : 1.0;
+      stateRef.zoomCur += (targetZoom - stateRef.zoomCur) * Math.min(1, dt * 6);
+
+      // Compute horizontal movement input
+      let moveInput = 0;
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) moveInput -= 1;
+      if (keys.has('KeyD') || keys.has('ArrowRight')) moveInput += 1;
+      if (moveInput !== 0 && stateRef.patrol) {
+        stateRef.patrol = false;
+        setPatrol(false);
+      } else if (stateRef.patrol && keeper.state !== 'CAST_FIREBALL') {
+        if (keeper.x < 320) stateRef.patrolDir = 1;
+        else if (keeper.x > LOGICAL_W - 320) stateRef.patrolDir = -1;
+        moveInput = stateRef.patrolDir;
+      }
+
+      keeper.update(dt, elapsed, moveInput, 210, true);
+      keeper.x = Math.max(180, Math.min(LOGICAL_W - 180, keeper.x));
+
+      // Ambient sparks while charging fireball
+      const charge = keeper.getCastCharge();
+      if (charge > 0.08 && Math.random() < 0.72) {
+        addSparks(keeper.castHandWorld.x, keeper.castHandWorld.y, 2, '#ffae42', 130, 80);
+        addSmoke(keeper.castHandWorld.x, keeper.castHandWorld.y, 1);
+      }
+
+      // Meteor fireball flight
+      if (fb.active) {
+        fb.t = Math.min(1, fb.t + dt / 0.62);
+        const prevX = fb.x;
+        const prevY = fb.y;
+        fb.x = fb.startX + (fb.targetX - fb.startX) * fb.t;
+        fb.y = fb.startY + (fb.targetY - fb.startY) * fb.t - Math.sin(fb.t * Math.PI) * 90;
+        fb.angle = Math.atan2(fb.y - prevY, fb.x - prevX);
+        addSparks(fb.x, fb.y, 4, '#ff9836', 180, 90);
+        addSmoke(fb.x, fb.y, 1);
+        if (fb.t >= 1) {
+          fb.active = false;
+          stateRef.craterActive = true;
+          stateRef.craterX = fb.targetX;
+          stateRef.craterAge = 0;
+          stateRef.flashAlpha = 0.78;
+          stateRef.shakeTime = 0.55;
+          stateRef.shakeMag = 18;
+          waves.push({ x: fb.targetX, y: GROUND_Y - 6, r: 10, maxR: 280, life: 0, maxLife: 0.55, color: '#ffae42' });
+          waves.push({ x: fb.targetX, y: GROUND_Y - 6, r: 8, maxR: 185, life: 0, maxLife: 0.36, color: '#fff3c8' });
+          addSparks(fb.targetX, GROUND_Y - 18, 56, '#ff8a2e', 480, 320);
+          addSparks(fb.targetX, GROUND_Y - 18, 28, '#fff6d6', 360, 260);
+          addSmoke(fb.targetX, GROUND_Y - 36, 12);
+          soundSynth.playBossSlam();
+        }
+      }
+
+      if (stateRef.craterActive) {
+        stateRef.craterAge += dt;
+        if (Math.random() < 0.14) {
+          addSparks(stateRef.craterX + (Math.random() - 0.5) * 90, GROUND_Y - 4, 1, '#ff9a32', 40, 110);
+        }
+      }
+
+      stateRef.flashAlpha = Math.max(0, stateRef.flashAlpha - dt * 2.2);
+      stateRef.shakeTime = Math.max(0, stateRef.shakeTime - dt);
+
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const s = sparks[i];
+        s.life += dt;
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.vy += 520 * dt;
+        if (s.life >= s.maxLife) sparks.splice(i, 1);
+      }
+      for (let i = smokes.length - 1; i >= 0; i--) {
+        const m = smokes[i];
+        m.life += dt;
+        m.x += m.vx * dt;
+        m.y += m.vy * dt;
+        m.r += dt * 24;
+        if (m.life >= m.maxLife) smokes.splice(i, 1);
+      }
+      for (let i = waves.length - 1; i >= 0; i--) {
+        const w = waves[i];
+        w.life += dt;
+        w.r = w.maxR * Math.pow(w.life / w.maxLife, 0.55);
+        if (w.life >= w.maxLife) waves.splice(i, 1);
+      }
+
+      // ===== RENDER =====
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = '#090b10';
+      ctx.fillRect(0, 0, viewW, viewH);
+
+      const baseScale = Math.max(viewW / LOGICAL_W, viewH / LOGICAL_H);
+      const scale = baseScale * stateRef.zoomCur;
+      const sx = stateRef.shakeTime > 0 ? (Math.random() - 0.5) * stateRef.shakeMag * 2 : 0;
+      const sy = stateRef.shakeTime > 0 ? (Math.random() - 0.5) * stateRef.shakeMag * 1.4 : 0;
+
+      const focusX = stateRef.zoomed ? keeper.x : LOGICAL_W * 0.5;
+      const focusY = stateRef.zoomed ? keeper.y - 165 * keeper.scale : LOGICAL_H * 0.5;
+      ctx.translate(viewW * 0.5 - focusX * scale + sx, viewH * 0.5 - focusY * scale + sy);
+      ctx.scale(scale, scale);
+
+      if (arenaBg.complete && arenaBg.naturalWidth > 0) {
+        ctx.drawImage(arenaBg, 0, 0, LOGICAL_W, LOGICAL_H);
+      }
+      // Subtle atmospheric dim so firelight, halo metal & skull ivory read cleanly
+      const dim = ctx.createRadialGradient(keeper.x, keeper.y - 180, 90, keeper.x, keeper.y - 140, 720);
+      dim.addColorStop(0, 'rgba(28, 12, 10, 0.34)');
+      dim.addColorStop(1, 'rgba(9, 10, 15, 0.72)');
+      ctx.fillStyle = dim;
+      ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+      // Subtle floor reference line when bones overlay is active
+      if (stateRef.showBones) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(245, 208, 118, 0.45)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.moveTo(0, GROUND_Y);
+        ctx.lineTo(LOGICAL_W, GROUND_Y);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (stateRef.craterActive) {
+        drawMoltenCrater(ctx, stateRef.craterX, GROUND_Y, stateRef.craterAge, elapsed);
+      }
+
+      // Render reconstructed Ashen Keeper
+      keeper.render({ ctx, groundY: GROUND_Y, time: elapsed, showBones: stateRef.showBones });
+
+      // Debug socket labels (cast hand + lantern hand)
+      if (stateRef.showBones) {
+        ctx.save();
+        ctx.font = 'bold 11px monospace';
+        // Cast socket marker
+        ctx.strokeStyle = '#ff7b39';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(keeper.castHandWorld.x, keeper.castHandWorld.y, 10, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#ffd2a6';
+        ctx.fillText('CAST_SOCKET', keeper.castHandWorld.x - 36, keeper.castHandWorld.y - 15);
+        // Lantern socket marker
+        ctx.strokeStyle = '#f5d076';
+        ctx.beginPath();
+        ctx.arc(keeper.lanternHandWorld.x, keeper.lanternHandWorld.y, 8, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#f5d076';
+        ctx.fillText('LANTERN_ANCHOR', keeper.lanternHandWorld.x - 44, keeper.lanternHandWorld.y - 14);
+        ctx.restore();
+      }
+
+      // Smoke behind fireball
+      for (const m of smokes) {
+        const a = Math.max(0, (1 - m.life / m.maxLife) * 0.45);
+        ctx.fillStyle = `rgba(38, 22, 18, ${a})`;
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (fb.active) {
+        drawMeteorFireball(ctx, fb.x, fb.y, fb.angle, elapsed);
+      }
+
+      for (const w of waves) {
+        const a = Math.max(0, 1 - w.life / w.maxLife);
+        ctx.save();
+        ctx.globalAlpha = a * 0.85;
+        ctx.strokeStyle = w.color;
+        ctx.lineWidth = 3 + a * 4;
+        ctx.beginPath();
+        ctx.ellipse(w.x, w.y, w.r, w.r * 0.34, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      for (const s of sparks) {
+        const a = Math.max(0, 1 - s.life / s.maxLife);
+        ctx.save();
+        ctx.globalAlpha = a;
+        ctx.fillStyle = s.color;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.size * a, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      if (stateRef.flashAlpha > 0.01) {
+        ctx.fillStyle = `rgba(255, 222, 168, ${stateRef.flashAlpha * 0.42})`;
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+      }
+
+      ctx.restore();
+
+      if (ts - lastTelemetryTs > 120) {
+        lastTelemetryTs = ts;
+        setTelemetry({
+          state: keeper.state,
+          facing: keeper.facing,
+          vx: Math.round(keeper.vx),
+          castX: Math.round(keeper.castHandWorld.x),
+          castY: Math.round(keeper.castHandWorld.y),
+          finalFlame: keeper.finalFlame,
+          fps: currentFps,
+        });
+      }
+
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      ro.disconnect();
+      gsap.killTweensOf(keeper);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, []);
+
+  return (
+    <div className="relative h-[100dvh] w-screen overflow-hidden bg-[#090b10] text-amber-50 select-none">
+      <canvas ref={canvasRef} className="block h-full w-full" />
+
+      {/* Top Header Bar */}
+      <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-b from-[#090b10]/90 via-[#090b10]/55 to-transparent px-4 py-3">
+        <div className="pointer-events-auto">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.26em] text-amber-400/90">
+            Priority 1 · Character Approval Lab
+          </div>
+          <h1 className="text-lg font-bold tracking-wide text-amber-50 drop-shadow">
+            Demon I — The Ashen Keeper
+          </h1>
+        </div>
+
+        <div className="pointer-events-auto flex flex-wrap items-center gap-2 text-xs">
+          <span className="rounded border border-amber-500/30 bg-[#090b10]/75 px-2.5 py-1 font-mono text-amber-200/90">
+            {telemetry.state} · {telemetry.facing < 0 ? 'LEFT' : 'RIGHT'} · {telemetry.fps} FPS
+          </span>
+          <button
+            onClick={() => setShowRef((v) => !v)}
+            className={`rounded border px-2.5 py-1 font-semibold transition ${
+              showRef
+                ? 'border-amber-400 bg-amber-500/25 text-amber-100'
+                : 'border-amber-500/30 bg-[#090b10]/75 text-amber-200/80 hover:border-amber-400/70'
+            }`}
+          >
+            {showRef ? 'Hide Ref' : 'Compare Ref'}
+          </button>
+          <a
+            href="./?lab=courtyard"
+            className="rounded border border-amber-500/40 bg-[#090b10]/80 px-2.5 py-1 font-semibold text-amber-200 transition hover:bg-amber-500/20"
+          >
+            Courtyard Demo →
+          </a>
+          <a
+            href="./"
+            className="rounded border border-slate-500/40 bg-[#090b10]/80 px-2.5 py-1 font-semibold text-slate-200 transition hover:bg-slate-500/20"
+          >
+            Main Game
+          </a>
+        </div>
+      </header>
+
+      {/* Optional Side-by-Side Official Reference Sheet */}
+      {showRef && (
+        <aside className="fixed right-3 top-16 z-20 w-[300px] max-w-[42vw] overflow-hidden rounded-lg border border-amber-500/45 bg-[#090b10]/92 shadow-2xl">
+          <div className="flex items-center justify-between border-b border-amber-500/25 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+            <span>Official Reference Sheet</span>
+            <button onClick={() => setShowRef(false)} className="text-amber-200/70 hover:text-amber-100">
+              ✕
+            </button>
+          </div>
+          <img
+            src="./assets/refs/ashen_keeper.jpg"
+            alt="Official Ashen Keeper Character Sheet"
+            className="block h-auto w-full object-contain"
+          />
+          <div className="px-3 py-1.5 text-[10px] text-amber-100/70">
+            charactersdesign/ashen_keeper.jpg · Check broken halo, 4 temple bells, ivory skull, X-wrap, crimson tabard & chained lantern.
+          </div>
+        </aside>
+      )}
+
+      {/* Bottom Interactive Controls Dock */}
+      <footer className="fixed inset-x-0 bottom-0 z-20 flex flex-col items-center gap-2 bg-gradient-to-t from-[#090b10]/95 via-[#090b10]/70 to-transparent px-4 pb-3 pt-6">
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <button
+            onClick={() => actionsRef.current.idle()}
+            className="rounded border border-amber-500/35 bg-[#121622]/90 px-3 py-1.5 text-xs font-semibold text-amber-100 transition hover:border-amber-400 hover:bg-amber-500/20"
+          >
+            Idle / Hover
+          </button>
+          <button
+            onClick={() => actionsRef.current.cast()}
+            className="rounded border border-orange-500/60 bg-orange-600/25 px-3 py-1.5 text-xs font-semibold text-orange-100 transition hover:bg-orange-500/40"
+          >
+            Cast Fireball (F)
+          </button>
+          <button
+            onClick={() => actionsRef.current.hit()}
+            className="rounded border border-rose-500/50 bg-rose-600/20 px-3 py-1.5 text-xs font-semibold text-rose-100 transition hover:bg-rose-500/35"
+          >
+            Hit Reaction (H)
+          </button>
+          <button
+            onClick={() => actionsRef.current.toggleFinalFlame()}
+            className={`rounded border px-3 py-1.5 text-xs font-semibold transition ${
+              finalFlame
+                ? 'border-orange-400 bg-orange-500/40 text-amber-50 shadow-[0_0_14px_rgba(255,123,57,0.5)]'
+                : 'border-amber-500/35 bg-[#121622]/90 text-amber-100 hover:border-orange-400'
+            }`}
+          >
+            Final Flame (T): {finalFlame ? 'ON' : 'OFF'}
+          </button>
+          <button
+            onClick={() => actionsRef.current.togglePatrol()}
+            className={`rounded border px-3 py-1.5 text-xs font-semibold transition ${
+              patrol
+                ? 'border-sky-400 bg-sky-500/30 text-sky-100'
+                : 'border-amber-500/35 bg-[#121622]/90 text-amber-100 hover:border-sky-400'
+            }`}
+          >
+            Patrol Drift (P): {patrol ? 'ON' : 'OFF'}
+          </button>
+          <button
+            onClick={() => actionsRef.current.toggleBones()}
+            className={`rounded border px-3 py-1.5 text-xs font-semibold transition ${
+              showBones
+                ? 'border-cyan-400 bg-cyan-500/30 text-cyan-100'
+                : 'border-amber-500/35 bg-[#121622]/90 text-amber-100 hover:border-cyan-400'
+            }`}
+          >
+            Bones (B)
+          </button>
+          <button
+            onClick={() => actionsRef.current.toggleZoom()}
+            className={`rounded border px-3 py-1.5 text-xs font-semibold transition ${
+              zoomed
+                ? 'border-amber-400 bg-amber-500/30 text-amber-50'
+                : 'border-amber-500/35 bg-[#121622]/90 text-amber-100 hover:border-amber-400'
+            }`}
+          >
+            Zoom: {zoomed ? '1.42×' : '1×'} (Z)
+          </button>
+          <button
+            onClick={() => actionsRef.current.reset()}
+            className="rounded border border-slate-500/45 bg-[#121622]/90 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-600/30"
+          >
+            Reset (R)
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-amber-100/65">
+          <span><strong className="text-amber-300">A / D</strong> or <strong className="text-amber-300">← / →</strong> Hover Drift</span>
+          <span><strong className="text-amber-300">F / Space</strong> Cast Fireball</span>
+          <span><strong className="text-amber-300">H</strong> Hit Recoil</span>
+          <span><strong className="text-amber-300">T</strong> Final Flame</span>
+          <span className="font-mono text-amber-200/70">
+            vx={telemetry.vx} · cast=({telemetry.castX}, {telemetry.castY})
+          </span>
+        </div>
+      </footer>
+    </div>
+  );
+};

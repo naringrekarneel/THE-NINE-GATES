@@ -1,4 +1,13 @@
 import {
+  drawCachedPart,
+  getProtagonistChestPart,
+  getRecruitAChestPart,
+  getRecruitBChestPart,
+  getSoldierChestPart,
+  getTrainerChestPart,
+  traceOrganicHead,
+} from './PartAtlas';
+import {
   FootLockSolver,
   LocomotionProfile,
   RigAction,
@@ -8,6 +17,7 @@ import {
   clamp,
   drawArticulatedFoot,
   drawConnectedLimb,
+  drawSculptedHand,
   drawVerletRibbon,
   fillWithInkTexture,
   lerp,
@@ -431,8 +441,8 @@ export class HumanCharacterRig {
       ctx.shadowBlur = 18;
     }
 
-    const legW = this.role === 'recruit_b' ? 7.2 : this.role === 'trainer' ? 6.2 : 5.6;
-    const armW = this.role === 'recruit_b' ? 6.6 : 5.2;
+    const legW = this.role === 'recruit_b' ? 8.0 : this.role === 'trainer' ? 6.8 : 6.0;
+    const armW = this.role === 'recruit_b' ? 7.2 : 5.6;
 
     // 1. Back Leg & Foot
     drawConnectedLimb(ctx, lHip, lLegIK.mid, lLegIK.end, {
@@ -444,7 +454,7 @@ export class HumanCharacterRig {
       ctx,
       lLegIK.end,
       lFootPitch,
-      14,
+      14.5,
       5.5,
       this.role === 'soldier' || this.role === 'recruit_b' ? '#3d2a1d' : '#0f0c0e'
     );
@@ -454,7 +464,7 @@ export class HumanCharacterRig {
       this.drawRoundShield(ctx, chestX - 18, chestY + 20, -0.35, 1.02, false, false);
     }
 
-    // 2. Back Weapon Arm & Weapon (for Swords, Spears, Hammers, Staves!)
+    // 2. Back Weapon Arm & Weapon + Sculpted Grip Hand!
     drawConnectedLimb(ctx, rShoulder, rArmIK.mid, rArmIK.end, {
       upperWidth: armW,
       lowerWidth: armW - 0.5,
@@ -463,6 +473,7 @@ export class HumanCharacterRig {
       wristCordColor: this.role === 'protagonist' ? '#eb6e2d' : undefined,
     });
     this.drawRoleWeapon(ctx, rArmIK.end, weaponAngle + this.weaponSpring.value * 0.25, time, wallMode);
+    drawSculptedHand(ctx, rArmIK.end, weaponAngle, this.role === 'recruit_b' ? 4.8 : 4.0);
 
     // 3. Torso / Garment / Armour (exact reference sheets!)
     this.drawTorso(ctx, hipX, hipY, chestX, chestY, time);
@@ -486,13 +497,14 @@ export class HumanCharacterRig {
     drawConnectedLimb(ctx, { x: chestX, y: chestY }, neck, headPos, { upperWidth: 5.5, lowerWidth: 5.0 });
     this.drawRoleHead(ctx, headPos, headPitch, action, isBlocking || isParry);
 
-    // 6. Front Arm + Shield (if carrying shield)
+    // 6. Front Arm + Sculpted Hand + Shield (if carrying shield)
     drawConnectedLimb(ctx, lShoulder, lArmIK.mid, lArmIK.end, {
       upperWidth: armW,
       lowerWidth: armW - 0.5,
       wrapColor: this.role === 'trainer' ? '#cfc0a3' : this.role === 'soldier' ? '#6b482e' : undefined,
       ironBracerColor: this.role === 'recruit_b' ? '#68717d' : undefined,
     });
+    drawSculptedHand(ctx, lArmIK.end, 0.2, this.role === 'recruit_b' ? 4.8 : 4.0);
 
     if (this.role === 'protagonist') {
       const shieldRaise = isBlocking || action === 'BLOCK' || action === 'PARRY' || wallMode ? 1 : 0.25;
@@ -582,208 +594,21 @@ export class HumanCharacterRig {
     cy: number,
     time: number
   ): void {
-    const sw = this.clothSpring.value * 12;
+    const midX = (cx + hx) * 0.5;
+    const midY = (cy + hy) * 0.5;
+    const spineTilt = Math.atan2(cx - hx, hy - cy) * 0.85;
+    const part =
+      this.role === 'protagonist'
+        ? getProtagonistChestPart()
+        : this.role === 'trainer'
+        ? getTrainerChestPart()
+        : this.role === 'recruit_a'
+        ? getRecruitAChestPart()
+        : this.role === 'recruit_b'
+        ? getRecruitBChestPart()
+        : getSoldierChestPart();
 
-    if (this.role === 'protagonist') {
-      // Torn rust-red tunic + draped slate-blue diagonal wrap (protagonist.png!)
-      const g = ctx.createLinearGradient(cx - 12, cy, hx + 16, hy + 20);
-      g.addColorStop(0, '#be5c47');
-      g.addColorStop(1, '#7d3428');
-      ctx.beginPath();
-      ctx.moveTo(cx - 14, cy);
-      ctx.lineTo(cx + 13, cy + 2);
-      ctx.lineTo(hx + 16 + sw * 0.4, hy + 22);
-      ctx.lineTo(hx + 6 + sw * 0.5, hy + 15);
-      ctx.lineTo(hx - 2 + sw * 0.6, hy + 25);
-      ctx.lineTo(hx - 12 + sw * 0.4, hy + 15);
-      ctx.lineTo(hx - 19 + sw * 0.5, hy + 22);
-      ctx.closePath();
-      fillWithInkTexture(ctx, g, '#18110e', 2.2, 0.7);
-
-      // Slate-blue shoulder sash draped down opposite hip
-      ctx.beginPath();
-      ctx.moveTo(cx + 5, cy);
-      ctx.lineTo(cx + 14, cy + 2);
-      ctx.lineTo(hx + 18 + sw * 0.45, hy + 20);
-      ctx.lineTo(hx - 14 + sw * 0.4, hy + 13);
-      ctx.quadraticCurveTo(cx - 4, lerp(cy, hy, 0.55), cx + 5, cy);
-      ctx.closePath();
-      fillWithInkTexture(ctx, '#4d5d73', '#16110f', 2.0, 0.6);
-    } else if (this.role === 'trainer') {
-      // Layered dark slate-indigo cross tunic + geometric hem trim + twin belt daggers + scroll
-      const tunicGrad = ctx.createLinearGradient(cx - 14, cy, hx + 18, hy + 26);
-      tunicGrad.addColorStop(0, '#36495c');
-      tunicGrad.addColorStop(1, '#1d2733');
-      ctx.beginPath();
-      ctx.moveTo(cx - 15, cy);
-      ctx.lineTo(cx + 15, cy);
-      ctx.lineTo(hx + 20 + sw * 0.45, hy + 28);
-      ctx.lineTo(hx + 2, hy + 20);
-      ctx.lineTo(hx - 19 + sw * 0.4, hy + 30);
-      ctx.closePath();
-      fillWithInkTexture(ctx, tunicGrad, '#0e131a', 2.3, 0.65);
-
-      // Subtle embroidered gold trim line
-      ctx.strokeStyle = 'rgba(218, 178, 112, 0.55)';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(cx - 11, cy + 4);
-      ctx.lineTo(hx + 14, hy + 24);
-      ctx.stroke();
-
-      // Draped shawl cowl over shoulders
-      const cowl = ctx.createLinearGradient(cx, cy - 6, cx, cy + 20);
-      cowl.addColorStop(0, '#2c3b4a');
-      cowl.addColorStop(1, '#1a232d');
-      ctx.beginPath();
-      ctx.moveTo(cx - 19, cy + 2);
-      ctx.quadraticCurveTo(cx, cy + 24, cx + 19, cy + 2);
-      ctx.lineTo(cx + 14, cy - 6);
-      ctx.lineTo(cx - 14, cy - 6);
-      ctx.closePath();
-      fillWithInkTexture(ctx, cowl, '#0e131a', 2.1, 0.6);
-
-      // Sash + twin tucked curved daggers + tied scroll
-      ctx.fillStyle = '#5c4b37';
-      ctx.strokeStyle = '#16110d';
-      ctx.lineWidth = 1.8;
-      ctx.fillRect(hx - 14, hy - 5, 28, 9);
-      ctx.strokeRect(hx - 14, hy - 5, 28, 9);
-      ctx.fillStyle = '#8b95a5';
-      ctx.fillRect(hx - 4, hy - 14, 3.5, 11);
-      ctx.fillRect(hx + 3, hy - 13, 3.5, 10);
-      ctx.fillStyle = '#cdb68b';
-      ctx.beginPath();
-      ctx.roundRect(hx - 23, hy - 2, 16, 6.5, 2.5);
-      ctx.fill();
-      ctx.stroke();
-    } else if (this.role === 'recruit_a') {
-      // Slate tunic hem + crimson tattered waist tabs + dented patched steel breastplate!
-      ctx.beginPath();
-      ctx.moveTo(hx - 14, hy + 3);
-      ctx.lineTo(hx + 14, hy + 3);
-      ctx.lineTo(hx + 17 + sw * 0.4, hy + 24);
-      ctx.lineTo(hx - 16 + sw * 0.35, hy + 24);
-      ctx.closePath();
-      fillWithInkTexture(ctx, '#4f6277', '#141110', 2.0, 0.55);
-
-      ctx.beginPath();
-      ctx.moveTo(hx - 13, hy + 2);
-      ctx.lineTo(hx + 13, hy + 2);
-      ctx.lineTo(hx + 14 + sw * 0.45, hy + 19);
-      ctx.lineTo(hx + 4, hy + 13);
-      ctx.lineTo(hx - 5, hy + 21);
-      ctx.lineTo(hx - 13 + sw * 0.4, hy + 15);
-      ctx.closePath();
-      fillWithInkTexture(ctx, '#b04838', '#160f0d', 2.0, 0.55);
-
-      const plate = ctx.createLinearGradient(cx - 12, cy, hx + 12, hy);
-      plate.addColorStop(0, '#a6aeb8');
-      plate.addColorStop(0.6, '#7d858f');
-      plate.addColorStop(1, '#585f69');
-      ctx.beginPath();
-      ctx.moveTo(cx - 13, cy + 2);
-      ctx.lineTo(cx + 13, cy + 2);
-      ctx.lineTo(hx + 11, hy - 2);
-      ctx.lineTo(hx - 11, hy - 2);
-      ctx.closePath();
-      fillWithInkTexture(ctx, plate, '#181a1f', 2.2, 0.45);
-
-      // Leather shoulder straps & belt + sheathed curved sword
-      ctx.fillStyle = '#8b4532';
-      ctx.fillRect(cx - 12, cy - 1, 5, 11);
-      ctx.fillRect(cx + 7, cy - 1, 5, 11);
-      ctx.fillStyle = '#6f4c31';
-      ctx.strokeStyle = '#18120d';
-      ctx.lineWidth = 1.8;
-      ctx.fillRect(hx - 13, hy - 4, 26, 7.5);
-      ctx.strokeRect(hx - 13, hy - 4, 26, 7.5);
-    } else if (this.role === 'recruit_b') {
-      // Broad stocky olive-tan lamellar cuirass + layered skirt + riveted steel shoulder pauldrons!
-      const skirt = ctx.createLinearGradient(hx - 18, hy, hx + 18, hy + 26);
-      skirt.addColorStop(0, '#78674c');
-      skirt.addColorStop(1, '#4c402e');
-      ctx.beginPath();
-      ctx.moveTo(hx - 17, hy + 2);
-      ctx.lineTo(hx + 17, hy + 2);
-      ctx.lineTo(hx + 21 + sw * 0.35, hy + 27);
-      ctx.lineTo(hx - 20 + sw * 0.3, hy + 27);
-      ctx.closePath();
-      fillWithInkTexture(ctx, skirt, '#15120d', 2.2, 0.65);
-
-      const cuir = ctx.createLinearGradient(cx - 18, cy, hx + 16, hy);
-      cuir.addColorStop(0, '#8e7b5a');
-      cuir.addColorStop(1, '#584b36');
-      ctx.beginPath();
-      ctx.moveTo(cx - 18, cy + 2);
-      ctx.lineTo(cx + 18, cy + 2);
-      ctx.lineTo(hx + 15, hy - 2);
-      ctx.lineTo(hx - 15, hy - 2);
-      ctx.closePath();
-      fillWithInkTexture(ctx, cuir, '#16120c', 2.4, 0.6);
-
-      // Vertical quilting lines + belt + sheathed broadsword hilt
-      ctx.strokeStyle = 'rgba(22, 16, 10, 0.55)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(cx, cy + 4);
-      ctx.lineTo(hx, hy - 2);
-      ctx.stroke();
-
-      ctx.fillStyle = '#4f3b26';
-      ctx.strokeStyle = '#140f0a';
-      ctx.lineWidth = 1.8;
-      ctx.fillRect(hx - 17, hy - 5, 34, 8.5);
-      ctx.strokeRect(hx - 17, hy - 5, 34, 8.5);
-
-      // Riveted steel pauldrons on both shoulders!
-      const paul = ctx.createLinearGradient(cx - 22, cy - 4, cx + 22, cy + 14);
-      paul.addColorStop(0, '#9ba4b0');
-      paul.addColorStop(1, '#4f5763');
-      ctx.fillStyle = paul;
-      ctx.strokeStyle = '#14171c';
-      ctx.lineWidth = 2.0;
-      ctx.beginPath();
-      ctx.ellipse(cx - 15, cy + 5, 11, 8, -0.35, 0, Math.PI * 2);
-      ctx.ellipse(cx + 15, cy + 5, 11, 8, 0.35, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    } else {
-      // Royal Infantry Soldier: slate tunic + olive gambeson + steel pauldrons
-      ctx.beginPath();
-      ctx.moveTo(hx - 13, hy + 2);
-      ctx.lineTo(hx + 13, hy + 2);
-      ctx.lineTo(hx + 17, hy + 21);
-      ctx.lineTo(hx - 17, hy + 21);
-      ctx.closePath();
-      fillWithInkTexture(ctx, '#425166', '#14100d', 2.0, 0.6);
-
-      const gamb = ctx.createLinearGradient(cx - 13, cy, hx + 13, hy);
-      gamb.addColorStop(0, '#72614a');
-      gamb.addColorStop(1, '#493d2e');
-      ctx.beginPath();
-      ctx.moveTo(cx - 14, cy + 2);
-      ctx.lineTo(cx + 14, cy + 2);
-      ctx.lineTo(hx + 13, hy - 2);
-      ctx.lineTo(hx - 13, hy - 2);
-      ctx.closePath();
-      fillWithInkTexture(ctx, gamb, '#14100d', 2.2, 0.65);
-
-      ctx.fillStyle = '#3f2a1c';
-      ctx.strokeStyle = '#140f0b';
-      ctx.lineWidth = 1.8;
-      ctx.fillRect(hx - 14, hy - 4, 28, 8);
-      ctx.strokeRect(hx - 14, hy - 4, 28, 8);
-
-      ctx.fillStyle = '#7e8894';
-      ctx.strokeStyle = '#14171c';
-      ctx.lineWidth = 2.0;
-      ctx.beginPath();
-      ctx.ellipse(cx - 12, cy + 5, 9.5, 7, -0.35, 0, Math.PI * 2);
-      ctx.ellipse(cx + 12, cy + 5, 9.5, 7, 0.35, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
+    drawCachedPart(ctx, part, midX, midY + 4, spineTilt, 1, 1);
     void time;
   }
 
@@ -799,16 +624,15 @@ export class HumanCharacterRig {
     ctx.translate(pos.x, pos.y);
     ctx.rotate(pitch);
 
-    // Shaded bone-cream stickman skull matching reference sheets
+    // Sculpted organic skull contour (cheekbone & tapered chin, not a math circle!)
     const fg = ctx.createRadialGradient(-4, -4, 3, 0, 0, r + 2);
     fg.addColorStop(0, '#fbf7ef');
     fg.addColorStop(0.76, '#eae1d2');
-    fg.addColorStop(1, '#c6b9a6');
+    fg.addColorStop(1, '#c0b29e');
     ctx.fillStyle = fg;
     ctx.strokeStyle = '#14100e';
     ctx.lineWidth = 2.3;
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    traceOrganicHead(ctx, 0, 0, r * 0.96, r * 1.03, 0.83);
     ctx.fill();
     ctx.stroke();
 

@@ -371,9 +371,41 @@ export interface LimbRenderStyle {
   time?: number;
 }
 
+/** Traces a tapered muscular segment polygon from point A to B with organic bicep/calf swell */
+function traceTaperedSegment(
+  ctx: CanvasRenderingContext2D,
+  a: Vec2,
+  b: Vec2,
+  wStart: number,
+  wMid: number,
+  wEnd: number
+): { nx: number; ny: number } {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len = Math.hypot(dx, dy) || 0.001;
+  const nx = -dy / len;
+  const ny = dx / len;
+  const m1 = lerpV(a, b, 0.36);
+  const m2 = lerpV(a, b, 0.68);
+  const r0 = wStart * 0.5;
+  const rM = wMid * 0.5;
+  const r1 = wEnd * 0.5;
+
+  ctx.beginPath();
+  ctx.moveTo(a.x + nx * r0, a.y + ny * r0);
+  ctx.quadraticCurveTo(m1.x + nx * rM, m1.y + ny * rM, m2.x + nx * lerp(rM, r1, 0.55), m2.y + ny * lerp(rM, r1, 0.55));
+  ctx.lineTo(b.x + nx * r1, b.y + ny * r1);
+  ctx.arc(b.x, b.y, r1, Math.atan2(ny, nx), Math.atan2(-ny, -nx), false);
+  ctx.lineTo(m2.x - nx * lerp(rM, r1, 0.55), m2.y - ny * lerp(rM, r1, 0.55));
+  ctx.quadraticCurveTo(m1.x - nx * rM * 0.92, m1.y - ny * rM * 0.92, a.x - nx * r0, a.y - ny * r0);
+  ctx.arc(a.x, a.y, r0, Math.atan2(-ny, -nx), Math.atan2(ny, nx), false);
+  ctx.closePath();
+  return { nx, ny };
+}
+
 /**
- * Draws an anatomically connected two-bone limb (Upper + Joint Cap + Forearm/Shin + Wraps/Boots)
- * with consistent hand-inked dark-fantasy shading and warm rim highlight.
+ * Draws an anatomically tapered two-bone limb (sculpted thigh/calf or shoulder/forearm)
+ * with muscular mid-belly taper, joint cap, directional shading, rim lighting, wraps, boots, or iron armor!
  */
 export function drawConnectedLimb(
   ctx: CanvasRenderingContext2D,
@@ -382,56 +414,64 @@ export function drawConnectedLimb(
   end: Vec2,
   style: LimbRenderStyle
 ): void {
-  const base = style.baseColor ?? '#120e10';
-  const rim = style.rimColor ?? 'rgba(255, 218, 178, 0.18)';
+  const base = style.baseColor ?? '#141013';
+  const rim = style.rimColor ?? 'rgba(255, 224, 186, 0.24)';
+  const outline = style.outlineColor ?? '#070506';
 
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // Subtle dark-ink outer edge for clean figure separation
-  if (style.outlineColor) {
-    ctx.strokeStyle = style.outlineColor;
-    ctx.lineWidth = style.upperWidth + 2.2;
-    ctx.beginPath();
-    ctx.moveTo(root.x, root.y);
-    ctx.lineTo(mid.x, mid.y);
-    ctx.stroke();
-    ctx.lineWidth = style.lowerWidth + 2.2;
-    ctx.beginPath();
-    ctx.moveTo(mid.x, mid.y);
-    ctx.lineTo(end.x, end.y);
-    ctx.stroke();
-  }
-
-  // Upper segment (shoulder->elbow or hip->knee)
-  ctx.strokeStyle = base;
-  ctx.lineWidth = style.upperWidth;
-  ctx.beginPath();
-  ctx.moveTo(root.x, root.y);
-  ctx.lineTo(mid.x, mid.y);
+  // Upper segment (deltoid->elbow or hip->knee) with anatomical swell
+  const seg1 = traceTaperedSegment(ctx, root, mid, style.upperWidth * 1.15, style.upperWidth * 1.24, style.upperWidth * 0.86);
+  const g1 = ctx.createLinearGradient(
+    root.x - seg1.nx * style.upperWidth,
+    root.y - seg1.ny * style.upperWidth,
+    root.x + seg1.nx * style.upperWidth,
+    root.y + seg1.ny * style.upperWidth
+  );
+  g1.addColorStop(0, base);
+  g1.addColorStop(0.65, '#251e22');
+  g1.addColorStop(1, base);
+  ctx.fillStyle = g1;
+  ctx.fill();
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  // Joint articulation cap so bends never crease oddly
+  // Joint articulation cap (elbow/knee)
   ctx.fillStyle = base;
   ctx.beginPath();
-  ctx.arc(mid.x, mid.y, (style.upperWidth + style.lowerWidth) * 0.27, 0, Math.PI * 2);
+  ctx.arc(mid.x, mid.y, (style.upperWidth + style.lowerWidth) * 0.29, 0, Math.PI * 2);
   ctx.fill();
-
-  // Lower segment (elbow->wrist or knee->ankle)
-  ctx.lineWidth = style.lowerWidth;
-  ctx.beginPath();
-  ctx.moveTo(mid.x, mid.y);
-  ctx.lineTo(end.x, end.y);
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 1.3;
   ctx.stroke();
 
-  // Subtle warm torchlight rim highlight along top/front ink edge
+  // Lower segment (calf / forearm) tapering cleanly into slender wrist / ankle
+  const seg2 = traceTaperedSegment(ctx, mid, end, style.lowerWidth * 1.05, style.lowerWidth * 1.14, style.lowerWidth * 0.68);
+  const g2 = ctx.createLinearGradient(
+    mid.x - seg2.nx * style.lowerWidth,
+    mid.y - seg2.ny * style.lowerWidth,
+    mid.x + seg2.nx * style.lowerWidth,
+    mid.y + seg2.ny * style.lowerWidth
+  );
+  g2.addColorStop(0, base);
+  g2.addColorStop(0.6, '#282024');
+  g2.addColorStop(1, base);
+  ctx.fillStyle = g2;
+  ctx.fill();
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Warm directional highlight along front/upper contour
   ctx.strokeStyle = rim;
-  ctx.lineWidth = Math.max(1.0, style.upperWidth * 0.22);
+  ctx.lineWidth = Math.max(1.0, style.upperWidth * 0.18);
   ctx.beginPath();
-  ctx.moveTo(root.x - 1, root.y - 1);
-  ctx.lineTo(mid.x - 1, mid.y - 1);
-  ctx.lineTo(end.x - 1, end.y - 1);
+  ctx.moveTo(root.x + seg1.nx * style.upperWidth * 0.35, root.y + seg1.ny * style.upperWidth * 0.35);
+  ctx.lineTo(mid.x + seg1.nx * style.upperWidth * 0.25, mid.y + seg1.ny * style.upperWidth * 0.25);
+  ctx.lineTo(end.x + seg2.nx * style.lowerWidth * 0.2, end.y + seg2.ny * style.lowerWidth * 0.2);
   ctx.stroke();
 
   // Optional cloth wrap (Trainer forearms, Demon Scout shins/wrists)
@@ -439,29 +479,22 @@ export function drawConnectedLimb(
     const [t0, t1] = style.wrapRange ?? [0.32, 0.86];
     const p0 = lerpV(mid, end, t0);
     const p1 = lerpV(mid, end, t1);
+    traceTaperedSegment(ctx, p0, p1, style.lowerWidth + 3.2, style.lowerWidth + 3.0, style.lowerWidth + 1.8);
+    ctx.fillStyle = style.wrapColor;
+    ctx.fill();
     ctx.strokeStyle = '#18110c';
-    ctx.lineWidth = style.lowerWidth + 4.4;
-    ctx.beginPath();
-    ctx.moveTo(p0.x, p0.y);
-    ctx.lineTo(p1.x, p1.y);
-    ctx.stroke();
-
-    ctx.strokeStyle = style.wrapColor;
-    ctx.lineWidth = style.lowerWidth + 2.2;
-    ctx.beginPath();
-    ctx.moveTo(p0.x, p0.y);
-    ctx.lineTo(p1.x, p1.y);
+    ctx.lineWidth = 1.5;
     ctx.stroke();
 
     // Crisscross wrap creases
-    ctx.strokeStyle = 'rgba(22, 14, 10, 0.55)';
-    ctx.lineWidth = 1.3;
+    ctx.strokeStyle = 'rgba(22, 14, 10, 0.58)';
+    ctx.lineWidth = 1.25;
     const dx = end.x - mid.x;
     const dy = end.y - mid.y;
     const nx = -dy / (Math.hypot(dx, dy) || 1);
     const ny = dx / (Math.hypot(dx, dy) || 1);
     const hw = style.lowerWidth * 0.65;
-    for (let u = t0 + 0.1; u < t1; u += 0.16) {
+    for (let u = t0 + 0.1; u < t1; u += 0.15) {
       const m = lerpV(mid, end, u);
       ctx.beginPath();
       ctx.moveTo(m.x - nx * hw, m.y - ny * hw);
@@ -472,36 +505,31 @@ export function drawConnectedLimb(
 
   // Optional iron forearm bracer (Recruit B / Demon Guard)
   if (style.ironBracerColor) {
-    const p0 = lerpV(mid, end, 0.3);
+    const p0 = lerpV(mid, end, 0.26);
     const p1 = lerpV(mid, end, 0.84);
-    ctx.strokeStyle = '#14171c';
-    ctx.lineWidth = style.lowerWidth + 5.6;
-    ctx.beginPath();
-    ctx.moveTo(p0.x, p0.y);
-    ctx.lineTo(p1.x, p1.y);
+    traceTaperedSegment(ctx, p0, p1, style.lowerWidth + 4.4, style.lowerWidth + 4.0, style.lowerWidth + 2.6);
+    ctx.fillStyle = style.ironBracerColor;
+    ctx.fill();
+    ctx.strokeStyle = '#13161b';
+    ctx.lineWidth = 1.7;
     ctx.stroke();
-    ctx.strokeStyle = style.ironBracerColor;
-    ctx.lineWidth = style.lowerWidth + 3.0;
+    // Highlight ridge down center of steel vambrace
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.35)';
+    ctx.lineWidth = 1.3;
     ctx.beginPath();
     ctx.moveTo(p0.x, p0.y);
     ctx.lineTo(p1.x, p1.y);
     ctx.stroke();
   }
 
-  // Optional leather/fur boot (Demon Spearman)
+  // Optional leather/fur boot (Demon Spearman / Recruit B / Infantry)
   if (style.bootColor) {
-    const p0 = lerpV(mid, end, 0.38);
-    ctx.strokeStyle = '#16100b';
-    ctx.lineWidth = style.lowerWidth + 4.8;
-    ctx.beginPath();
-    ctx.moveTo(p0.x, p0.y);
-    ctx.lineTo(end.x, end.y - 1);
-    ctx.stroke();
-    ctx.strokeStyle = style.bootColor;
-    ctx.lineWidth = style.lowerWidth + 2.4;
-    ctx.beginPath();
-    ctx.moveTo(p0.x, p0.y);
-    ctx.lineTo(end.x, end.y - 1);
+    const p0 = lerpV(mid, end, 0.36);
+    traceTaperedSegment(ctx, p0, end, style.lowerWidth + 3.8, style.lowerWidth + 3.4, style.lowerWidth + 1.8);
+    ctx.fillStyle = style.bootColor;
+    ctx.fill();
+    ctx.strokeStyle = '#140d09';
+    ctx.lineWidth = 1.6;
     ctx.stroke();
 
     if (style.furTrimColor) {
@@ -509,7 +537,7 @@ export function drawConnectedLimb(
       ctx.strokeStyle = '#18100b';
       ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.ellipse(p0.x, p0.y, style.lowerWidth * 0.95, style.lowerWidth * 0.52, 0, 0, Math.PI * 2);
+      ctx.ellipse(p0.x, p0.y, style.lowerWidth * 1.05, style.lowerWidth * 0.56, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
@@ -569,6 +597,43 @@ export function drawConnectedLimb(
     ctx.restore();
   }
 
+  ctx.restore();
+}
+
+/** Articulated hand grip wrapping cleanly around weapon shafts or claws */
+export function drawSculptedHand(
+  ctx: CanvasRenderingContext2D,
+  pos: Vec2,
+  angle: number,
+  size = 4.2,
+  clawed = false,
+  color = '#140f12'
+): void {
+  ctx.save();
+  ctx.translate(pos.x, pos.y);
+  ctx.rotate(angle);
+  ctx.fillStyle = color;
+  ctx.strokeStyle = '#070506';
+  ctx.lineWidth = 1.3;
+  // Knuckle palm
+  ctx.beginPath();
+  ctx.ellipse(0, 0, size * 1.15, size * 0.88, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  // Curled thumb & grip fingers
+  ctx.beginPath();
+  ctx.ellipse(size * 0.55, -size * 0.72, size * 0.52, size * 0.34, 0.3, 0, Math.PI * 2);
+  ctx.fill();
+  if (clawed) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    [-0.5, 0, 0.5].forEach((ky) => {
+      ctx.beginPath();
+      ctx.moveTo(size * 0.6, ky * size);
+      ctx.lineTo(size * 1.75, ky * size * 1.15);
+      ctx.stroke();
+    });
+  }
   ctx.restore();
 }
 

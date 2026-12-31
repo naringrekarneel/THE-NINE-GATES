@@ -1,4 +1,5 @@
 import gsap from 'gsap';
+import { drawCachedPart, getKeeperHaloPart, traceOrganicHead } from '../rig/PartAtlas';
 import {
   SpringValue,
   Vec2,
@@ -6,6 +7,7 @@ import {
   clamp,
   drawArticulatedFoot,
   drawConnectedLimb,
+  drawSculptedHand,
   drawVerletRibbon,
   fillWithInkTexture,
   lerp,
@@ -430,22 +432,26 @@ export class AshenKeeperController {
       breezeX * 0.8
     );
 
-    // Rising embers from temple fire, lantern & claws
-    const spawnRate = this.finalFlame ? 0.56 : this.castCharge > 0.1 ? 0.44 : 0.16;
-    if (Math.random() < spawnRate && this.embers.length < 44) {
+    // Rising ambient embers from temple fire, back flames, lantern & claws
+    const spawnRate = this.finalFlame ? 0.65 : this.castCharge > 0.1 ? 0.55 : 0.32;
+    if (Math.random() < spawnRate && this.embers.length < 56) {
       const tip = this.lanternChain.nodes[this.lanternChain.nodes.length - 1];
       const src = Math.random();
       const ex =
-        src < 0.36
-          ? this.x + (Math.random() - 0.5) * 28 * this.scale
-          : src < 0.68 && tip
-          ? tip.x + (Math.random() - 0.5) * 16 * this.scale
+        src < 0.3
+          ? this.x + (Math.random() - 0.5) * 44 * this.scale
+          : src < 0.64 && tip
+          ? tip.x + (Math.random() - 0.5) * 18 * this.scale
+          : src < 0.85
+          ? this.x + (Math.random() - 0.5) * 68 * this.scale
           : this.castHandWorld.x + (Math.random() - 0.5) * 14 * this.scale;
       const ey =
-        src < 0.36
+        src < 0.3
           ? this.y - 252 * this.scale
-          : src < 0.68 && tip
-          ? tip.y + 14 * this.scale
+          : src < 0.64 && tip
+          ? tip.y + 16 * this.scale
+          : src < 0.85
+          ? this.y - (180 + Math.random() * 65) * this.scale
           : this.castHandWorld.y;
       this.embers.push({
         x: ex,
@@ -531,7 +537,21 @@ export class AshenKeeperController {
     ctx.translate(this.x, this.y);
     ctx.scale(this.facing * this.scale, this.scale);
 
-    // ===== BACK_HALO (Fractured dark-bronze wheel + jagged top break + 2 asymmetric temple bells) =====
+    // ===== BACK FLAMES RISING BEHIND SHOULDERS, BACK & HALO (react to motion!) =====
+    const flameTilt = clamp(-this.vx * 0.0022 * this.facing, -0.45, 0.45);
+    const backFlames: Array<{ x: number; y: number; s: number; a: number; tOff: number }> = [
+      { x: j.chest.x - 28, y: j.chest.y - 2, s: 0.46 + ff * 0.25, a: -0.26 + flameTilt, tOff: 0.4 },
+      { x: j.chest.x + 28, y: j.chest.y - 4, s: 0.44 + ff * 0.24, a: 0.24 + flameTilt, tOff: 1.7 },
+      { x: j.chest.x - 42, y: j.chest.y - 44, s: 0.42 + ff * 0.34, a: -0.45 + flameTilt, tOff: 2.9 },
+      { x: j.chest.x + 42, y: j.chest.y - 42, s: 0.4 + ff * 0.34, a: 0.42 + flameTilt, tOff: 4.1 },
+      { x: j.chest.x, y: j.chest.y - 72, s: 0.48 + ff * 0.4, a: 0.05 + flameTilt, tOff: 5.3 },
+    ];
+    backFlames.forEach((bf) => {
+      const pulse = 0.88 + Math.sin(time * (6.2 + bf.tOff * 0.5) + bf.tOff) * 0.16;
+      drawLivingFlamePlume(ctx, bf.x, bf.y, bf.s * pulse, bf.a, time + bf.tOff, intensity);
+    });
+
+    // ===== BACK_HALO (2x HiDPI fractured stone-bronze wheel + 2 asymmetric temple bells) =====
     ctx.save();
     ctx.translate(j.chest.x, j.chest.y - 34);
     ctx.rotate(this.haloSpring.value);
@@ -539,95 +559,20 @@ export class AshenKeeperController {
     if (ff > 0.08) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const hg = ctx.createRadialGradient(0, 0, 26, 0, 0, 82);
+      const hg = ctx.createRadialGradient(0, 0, 26, 0, 0, 86);
       hg.addColorStop(0, `rgba(255, 146, 36, ${ff * 0.54})`);
       hg.addColorStop(0.65, `rgba(220, 48, 16, ${ff * 0.36})`);
       hg.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = hg;
       ctx.beginPath();
-      ctx.arc(0, 0, 82, 0, Math.PI * 2);
+      ctx.arc(0, 0, 86, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
 
-    const metalGrad = ctx.createLinearGradient(-64, -56, 64, 56);
-    metalGrad.addColorStop(0, '#c28f5b');
-    metalGrad.addColorStop(0.45, '#865735');
-    metalGrad.addColorStop(0.82, '#4d2e1e');
-    metalGrad.addColorStop(1, '#281710');
+    drawCachedPart(ctx, getKeeperHaloPart(), 0, 0);
 
-    // Horizontal crossbar supporting the 2 temple bells
-    ctx.beginPath();
-    ctx.moveTo(-78, -2);
-    ctx.lineTo(-34, -7);
-    ctx.lineTo(34, -7);
-    ctx.lineTo(78, -2);
-    ctx.lineTo(76, 5);
-    ctx.lineTo(-76, 5);
-    ctx.closePath();
-    fillWithInkTexture(ctx, metalGrad, '#140b09', 2.2, 0.55);
-
-    // 6 tapered radial spikes (broken upper-left / right splinters matching official art)
-    const spikeAngles = [-2.52, -1.96, -1.16, -0.58, 0.48, 2.66];
-    spikeAngles.forEach((ang, idx) => {
-      const len = idx === 1 || idx === 2 ? 75 : 68;
-      ctx.save();
-      ctx.rotate(ang);
-      ctx.beginPath();
-      ctx.moveTo(30, -4.2);
-      ctx.lineTo(len, -1.6);
-      ctx.lineTo(len + 6, 0);
-      ctx.lineTo(len, 1.6);
-      ctx.lineTo(30, 4.2);
-      ctx.closePath();
-      fillWithInkTexture(ctx, metalGrad, '#140b09', 2.0, 0.5);
-      ctx.restore();
-    });
-
-    // Double broken ring (with irregular fractured ends near 12 o'clock)
-    const drawBrokenRing = (r: number, w: number, a0: number, a1: number) => {
-      ctx.strokeStyle = '#140a08';
-      ctx.lineWidth = w + 4.2;
-      ctx.lineCap = 'butt';
-      ctx.beginPath();
-      ctx.arc(0, 0, r, a0, a1);
-      ctx.stroke();
-      ctx.strokeStyle = metalGrad;
-      ctx.lineWidth = w;
-      ctx.beginPath();
-      ctx.arc(0, 0, r, a0, a1);
-      ctx.stroke();
-    };
-    drawBrokenRing(52, 7.2, 0.16, Math.PI * 0.89);
-    drawBrokenRing(52, 7.2, Math.PI * 1.03, Math.PI * 1.42);
-    drawBrokenRing(52, 7.2, -Math.PI * 0.41, -0.06);
-    drawBrokenRing(35, 5.2, 0, Math.PI * 2);
-
-    // Jagged fractured tips around top break (makes the break look shattered, not clipped)
-    [-Math.PI * 0.58, -Math.PI * 0.41].forEach((a, idx) => {
-      const px = Math.cos(a) * 52;
-      const py = Math.sin(a) * 52;
-      ctx.fillStyle = '#5e3c26';
-      ctx.strokeStyle = '#140a08';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(px - 3, py - 3);
-      ctx.lineTo(px + (idx === 0 ? 5 : -5), py - 4);
-      ctx.lineTo(px + 2, py + 4);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    });
-
-    // Rivets
-    ctx.fillStyle = '#e4b882';
-    spikeAngles.forEach((a) => {
-      ctx.beginPath();
-      ctx.arc(Math.cos(a) * 52, Math.sin(a) * 52, 1.8, 0, Math.PI * 2);
-      ctx.fill();
-    });
-
-    // TWO hanging weathered bronze temple bells (exact ashen_keeper.jpg count & placement!)
+    // TWO hanging weathered bronze temple bells
     [-70, 70].forEach((bx, idx) => {
       ctx.save();
       ctx.translate(bx, 3);
@@ -655,13 +600,6 @@ export class AshenKeeperController {
       ctx.fill();
       ctx.restore();
     });
-
-    if (ff > 0.14) {
-      drawLivingFlamePlume(ctx, -44, -28, 0.7 * ff, -0.62, time + 1.1, 1.25);
-      drawLivingFlamePlume(ctx, 46, -26, 0.68 * ff, 0.68, time + 2.4, 1.25);
-      drawLivingFlamePlume(ctx, 0, -54, 0.8 * ff, 0.04, time + 0.5, 1.38);
-      drawLivingFlamePlume(ctx, -28, -48, 0.58 * ff, -0.3, time + 3.0, 1.2);
-    }
     ctx.restore();
 
     // ===== LEG_SYSTEM (tall slender stick legs with arched demonic feet) =====
@@ -880,21 +818,31 @@ export class AshenKeeperController {
     ctx.arc(j.hips.x, j.hips.y, 2.7, 0, Math.PI * 2);
     ctx.fill();
 
+    // Warm orange firelight bounce across nearby left robe edge & lantern hand
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const rBounce = ctx.createRadialGradient(j.lHand.x - 10, j.lHand.y + 18, 4, j.lHand.x - 10, j.lHand.y + 18, 66);
+    rBounce.addColorStop(0, `rgba(255, 134, 38, ${0.28 + ff * 0.12})`);
+    rBounce.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = rBounce;
+    ctx.beginPath();
+    ctx.arc(j.lHand.x - 10, j.lHand.y + 18, 66, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
     // ===== LEFT ARM (LANTERN GRIP) =====
     drawConnectedLimb(ctx, j.lShoulder, j.lElbow, j.lHand, {
-      upperWidth: 5.4,
+      upperWidth: 5.8,
       lowerWidth: 4.8,
       baseColor: '#100a0b',
+      rimColor: 'rgba(255, 154, 62, 0.36)',
     });
-    ctx.fillStyle = '#2d1412';
-    ctx.beginPath();
-    ctx.arc(j.lHand.x, j.lHand.y, 4.2, 0, Math.PI * 2);
-    ctx.fill();
+    drawSculptedHand(ctx, j.lHand, 0.25, 4.0, true, '#2d1412');
 
-    // ===== NECK & SCULPTED SKULL MASK (proportional 21px radius!) =====
+    // ===== NECK & SCULPTED SKULL MASK (organic jaw contour, cheekbones & cracked ivory!) =====
     drawConnectedLimb(ctx, j.chest, j.neck, { x: j.neck.x, y: j.neck.y - 6 }, {
-      upperWidth: 5.4,
-      lowerWidth: 5.2,
+      upperWidth: 5.8,
+      lowerWidth: 5.4,
       baseColor: '#100a0b',
     });
 
@@ -911,9 +859,8 @@ export class AshenKeeperController {
     skGrad.addColorStop(1, '#e6945c');
     ctx.fillStyle = this.hitFlash > 0 ? '#fff5dc' : skGrad;
     ctx.strokeStyle = '#150c0a';
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.arc(0, 0, 21, 0, Math.PI * 2);
+    ctx.lineWidth = 2.5;
+    traceOrganicHead(ctx, 0, 0, 20.5, 21.5, 0.84);
     ctx.fill();
     ctx.stroke();
 
@@ -1107,22 +1054,37 @@ export class AshenKeeperController {
       ctx.stroke();
 
       const fT = Math.sin(time * 16) * 2.5;
+      // Flames licking upward/outward through lantern cage openings!
+      drawLivingFlamePlume(ctx, -6, 20, 0.22, -0.35, time + 0.8, intensity);
+      drawLivingFlamePlume(ctx, 6, 20, 0.22, 0.35, time + 2.1, intensity);
+
       ctx.fillStyle = '#fffce0';
       ctx.beginPath();
       ctx.moveTo(-4.5, 34);
-      ctx.quadraticCurveTo(0, 12 + fT, 4.5, 34);
+      ctx.quadraticCurveTo(0, 10 + fT, 4.5, 34);
       ctx.closePath();
       ctx.fill();
 
+      // Glowing heated metal cage bars + bottom finial
       ctx.strokeStyle = '#24140e';
-      ctx.lineWidth = 2.0;
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.moveTo(-4.5, 10);
       ctx.quadraticCurveTo(-5.5, 24, -3.8, 38);
       ctx.moveTo(4.5, 10);
       ctx.quadraticCurveTo(5.5, 24, 3.8, 38);
       ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 168, 66, 0.55)';
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.moveTo(-3.8, 12);
+      ctx.quadraticCurveTo(-4.8, 24, -3.2, 36);
+      ctx.moveTo(3.8, 12);
+      ctx.quadraticCurveTo(4.8, 24, 3.2, 36);
+      ctx.stroke();
       ctx.fillStyle = '#4e3325';
+      ctx.strokeStyle = '#140b09';
+      ctx.lineWidth = 2.0;
       ctx.beginPath();
       ctx.moveTo(-11, 38);
       ctx.lineTo(11, 38);

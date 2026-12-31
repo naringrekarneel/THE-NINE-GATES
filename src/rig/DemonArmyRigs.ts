@@ -1,4 +1,12 @@
 import {
+  drawCachedPart,
+  getDemonArcherChestPart,
+  getDemonGuardChestPart,
+  getDemonScoutChestPart,
+  getDemonSpearmanChestPart,
+  traceOrganicHead,
+} from './PartAtlas';
+import {
   FootLockSolver,
   LocomotionProfile,
   RigAction,
@@ -8,6 +16,7 @@ import {
   clamp,
   drawArticulatedFoot,
   drawConnectedLimb,
+  drawSculptedHand,
   drawVerletRibbon,
   fillWithInkTexture,
   lerp,
@@ -438,8 +447,8 @@ export class DemonCharacterRig {
       ctx.shadowBlur = 20;
     }
 
-    const legW = this.role === 'guard' ? 8.2 : this.role === 'spearman' ? 6.2 : 5.4;
-    const armW = this.role === 'guard' ? 7.4 : 5.0;
+    const legW = this.role === 'guard' ? 8.8 : this.role === 'spearman' ? 6.6 : 5.8;
+    const armW = this.role === 'guard' ? 7.8 : 5.4;
 
     // 1. Back Leg + Foot
     drawConnectedLimb(ctx, lHip, lLegIK.mid, lLegIK.end, {
@@ -456,12 +465,12 @@ export class DemonCharacterRig {
       ctx,
       lLegIK.end,
       lFootPitch,
-      this.role === 'guard' ? 17 : 13.5,
+      this.role === 'guard' ? 17.5 : 13.5,
       this.role === 'guard' ? 6.5 : 5.2,
       this.role === 'spearman' ? '#5c432e' : '#0f0c0e'
     );
 
-    // 2. Back Weapon Arm (+ Archer bowstring draw or Scout main dagger or Guard mace grip)
+    // 2. Back Weapon Arm + Sculpted Clawed Grip Hand
     drawConnectedLimb(ctx, rShoulder, rArmIK.mid, rArmIK.end, {
       upperWidth: armW,
       lowerWidth: armW - 0.6,
@@ -472,6 +481,7 @@ export class DemonCharacterRig {
     if (this.role !== 'archer') {
       this.drawPrimaryWeapon(ctx, rArmIK.end, weaponAngle + this.weaponSpring.value * 0.25, time);
     }
+    drawSculptedHand(ctx, rArmIK.end, weaponAngle, this.role === 'guard' ? 4.9 : 3.9, true);
 
     // 3. Torso / Armor / Ribs
     this.drawDemonTorso(ctx, hipX, hipY, chestX, chestY, time);
@@ -500,13 +510,14 @@ export class DemonCharacterRig {
     drawConnectedLimb(ctx, { x: chestX, y: chestY }, neck, headPos, { upperWidth: armW, lowerWidth: armW - 0.4 });
     this.drawDemonHead(ctx, headPos, headPitch, time);
 
-    // 6. Front Arm + Shield / Offhand Dagger / Bow
+    // 6. Front Arm + Sculpted Hand + Shield / Offhand Dagger / Bow
     drawConnectedLimb(ctx, lShoulder, lArmIK.mid, lArmIK.end, {
       upperWidth: armW,
       lowerWidth: armW - 0.6,
       wrapColor: this.role === 'scout' || this.role === 'alpha_scout' ? '#7b634a' : undefined,
       ironBracerColor: this.role === 'guard' ? '#6c7480' : undefined,
     });
+    drawSculptedHand(ctx, lArmIK.end, 0.2, this.role === 'guard' ? 4.9 : 3.9, true);
 
     if (this.role === 'scout' || this.role === 'alpha_scout') {
       this.drawSerratedDagger(ctx, lArmIK.end, 2.55);
@@ -616,228 +627,31 @@ export class DemonCharacterRig {
     cy: number,
     time: number
   ): void {
-    const sw = this.clothSpring.value * 12;
+    const midX = (cx + hx) * 0.5;
+    const midY = (cy + hy) * 0.5;
+    const tilt = Math.atan2(cx - hx, hy - cy) * 0.85;
+    const part =
+      this.role === 'scout' || this.role === 'alpha_scout'
+        ? getDemonScoutChestPart()
+        : this.role === 'spearman'
+        ? getDemonSpearmanChestPart()
+        : this.role === 'archer'
+        ? getDemonArcherChestPart()
+        : getDemonGuardChestPart();
 
-    if (this.role === 'scout' || this.role === 'alpha_scout') {
-      // Exposed gaunt ribcage + diagonal strap + bone skull pauldron + tattered furred loincloth!
-      ctx.strokeStyle = '#120e0d';
-      ctx.lineWidth = 4.6;
-      ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.lineTo(hx, hy);
-      ctx.stroke();
+    drawCachedPart(ctx, part, midX, midY + 4, tilt, 1, 1);
 
-      // Cream curved rib bones
-      ctx.strokeStyle = '#e6ddd0';
-      ctx.lineWidth = 2.6;
-      for (let i = 0; i < 4; i++) {
-        const ry = lerp(cy + 8, hy - 12, i / 3);
-        const rx = lerp(cx, hx, i / 4);
-        const rw = 10 - i * 1.4;
-        ctx.beginPath();
-        ctx.moveTo(rx - rw, ry - 2);
-        ctx.quadraticCurveTo(rx, ry + 3, rx + rw, ry - 2);
-        ctx.stroke();
-      }
-      // Diagonal leather strap
-      ctx.strokeStyle = '#614229';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(cx - 10, cy + 3);
-      ctx.lineTo(hx + 8, hy - 4);
-      ctx.stroke();
-
-      // Bone skull shoulder pauldron
+    // Extra animated flame wisp on Archer's quiver arrows
+    if (this.role === 'archer') {
+      const fy = cy - 4 + Math.sin(time * 14) * 2.5;
       ctx.save();
-      ctx.translate(cx - 9, cy + 2);
-      ctx.fillStyle = '#ddd0bf';
-      ctx.strokeStyle = '#17110d';
-      ctx.lineWidth = 1.8;
+      ctx.shadowColor = '#ff6a22';
+      ctx.shadowBlur = 10;
+      ctx.fillStyle = '#ff9836';
       ctx.beginPath();
-      ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
+      ctx.arc(cx - 18, fy, 3.2, 0, Math.PI * 2);
       ctx.fill();
-      ctx.stroke();
-      // Little horn on shoulder skull
-      ctx.fillStyle = '#6b5342';
-      ctx.beginPath();
-      ctx.moveTo(-4, -6);
-      ctx.quadraticCurveTo(-8, -14, -1, -15);
-      ctx.lineTo(1, -6);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
       ctx.restore();
-
-      // Tattered brown loincloth skirt
-      ctx.beginPath();
-      ctx.moveTo(hx - 13, hy - 2);
-      ctx.lineTo(hx + 13, hy - 2);
-      ctx.lineTo(hx + 16 + sw * 0.45, hy + 20);
-      ctx.lineTo(hx + 4, hy + 13);
-      ctx.lineTo(hx - 4, hy + 22);
-      ctx.lineTo(hx - 15 + sw * 0.4, hy + 16);
-      ctx.closePath();
-      fillWithInkTexture(ctx, '#7a5a40', '#16100b', 2.0, 0.7);
-    } else if (this.role === 'spearman') {
-      // Scarred bronze chestplate + spiked shoulder pauldron + crimson sash & tattered kilt!
-      ctx.beginPath();
-      ctx.moveTo(hx - 13, hy + 2);
-      ctx.lineTo(hx + 13, hy + 2);
-      ctx.lineTo(hx + 15 + sw * 0.4, hy + 26);
-      ctx.lineTo(hx + 5, hy + 16);
-      ctx.lineTo(hx - 4, hy + 28);
-      ctx.lineTo(hx - 14 + sw * 0.35, hy + 18);
-      ctx.closePath();
-      fillWithInkTexture(ctx, '#8e3024', '#160c0a', 2.0, 0.65);
-
-      const cg = ctx.createLinearGradient(cx - 14, cy, hx + 14, hy);
-      cg.addColorStop(0, '#825f4d');
-      cg.addColorStop(1, '#4d362c');
-      ctx.beginPath();
-      ctx.moveTo(cx - 14, cy + 2);
-      ctx.lineTo(cx + 14, cy + 2);
-      ctx.lineTo(hx + 11, hy - 2);
-      ctx.lineTo(hx - 11, hy - 2);
-      ctx.closePath();
-      fillWithInkTexture(ctx, cg, '#150f0d', 2.2, 0.6);
-
-      // Crimson waist sash
-      ctx.fillStyle = '#9e3326';
-      ctx.strokeStyle = '#150b0a';
-      ctx.lineWidth = 1.8;
-      ctx.fillRect(hx - 12, hy - 4, 24, 8);
-      ctx.strokeRect(hx - 12, hy - 4, 24, 8);
-
-      // Spiked shoulder pauldron
-      ctx.fillStyle = '#6c4d40';
-      ctx.beginPath();
-      ctx.ellipse(cx + 12, cy + 5, 10, 7, 0.3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#9aa3af';
-      ctx.beginPath();
-      ctx.moveTo(cx + 12, cy - 2);
-      ctx.lineTo(cx + 18, cy - 11);
-      ctx.lineTo(cx + 17, cy);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    } else if (this.role === 'archer') {
-      // Back quiver brimming with blazing arrows!
-      ctx.save();
-      ctx.translate(cx - 11, cy + 6);
-      ctx.rotate(-0.45);
-      ctx.fillStyle = '#5c402c';
-      ctx.strokeStyle = '#16100c';
-      ctx.lineWidth = 1.8;
-      ctx.fillRect(-5, -24, 10, 28);
-      ctx.strokeRect(-5, -24, 10, 28);
-      // Burning orange arrow fletchings
-      ctx.fillStyle = '#ff8c2c';
-      for (let k = -3; k <= 3; k += 3) {
-        ctx.beginPath();
-        ctx.arc(k, -28 + Math.sin(time * 12 + k) * 2, 2.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-
-      // Dark tattered archer tunic & belt pouch
-      const ag = ctx.createLinearGradient(cx - 12, cy, hx + 14, hy + 20);
-      ag.addColorStop(0, '#362e2c');
-      ag.addColorStop(1, '#1d1817');
-      ctx.beginPath();
-      ctx.moveTo(cx - 13, cy + 2);
-      ctx.lineTo(cx + 13, cy + 2);
-      ctx.lineTo(hx + 15 + sw * 0.4, hy + 22);
-      ctx.lineTo(hx - 15 + sw * 0.35, hy + 22);
-      ctx.closePath();
-      fillWithInkTexture(ctx, ag, '#0e0b0b', 2.0, 0.7);
-
-      ctx.fillStyle = '#6c4930';
-      ctx.strokeStyle = '#16100c';
-      ctx.lineWidth = 1.8;
-      ctx.fillRect(hx - 12, hy - 4, 24, 7);
-      ctx.strokeRect(hx - 12, hy - 4, 24, 7);
-      ctx.fillRect(hx - 14, hy + 2, 9, 9);
-      ctx.strokeRect(hx - 14, hy + 2, 9, 9);
-    } else {
-      // DEMON GUARD: Massive pale chest + crossed studded chest harness + spiked steel pauldrons + twin trophy skulls at belt!
-      ctx.beginPath();
-      ctx.moveTo(hx - 18, hy + 2);
-      ctx.lineTo(hx + 18, hy + 2);
-      ctx.lineTo(hx + 20 + sw * 0.45, hy + 30);
-      ctx.lineTo(hx + 7, hy + 19);
-      ctx.lineTo(hx - 4, hy + 34);
-      ctx.lineTo(hx - 19 + sw * 0.4, hy + 24);
-      ctx.closePath();
-      fillWithInkTexture(ctx, '#923026', '#160b0a', 2.3, 0.65);
-
-      const gTorso = ctx.createLinearGradient(cx - 18, cy, hx + 16, hy);
-      gTorso.addColorStop(0, '#eee6da');
-      gTorso.addColorStop(1, '#c9bfb2');
-      ctx.beginPath();
-      ctx.moveTo(cx - 19, cy + 2);
-      ctx.lineTo(cx + 19, cy + 2);
-      ctx.lineTo(hx + 14, hy - 2);
-      ctx.lineTo(hx - 14, hy - 2);
-      ctx.closePath();
-      fillWithInkTexture(ctx, gTorso, '#16100e', 2.4, 0.55);
-
-      // Crossed leather harness straps across chest
-      ctx.strokeStyle = '#5c3c27';
-      ctx.lineWidth = 6;
-      ctx.beginPath();
-      ctx.moveTo(cx - 16, cy + 4);
-      ctx.lineTo(hx + 12, hy - 4);
-      ctx.moveTo(cx + 16, cy + 4);
-      ctx.lineTo(hx - 12, hy - 4);
-      ctx.stroke();
-
-      // Belt & twin dangling trophy skulls!
-      ctx.fillStyle = '#472d1d';
-      ctx.strokeStyle = '#140c08';
-      ctx.lineWidth = 2.0;
-      ctx.fillRect(hx - 17, hy - 5, 34, 9);
-      ctx.strokeRect(hx - 17, hy - 5, 34, 9);
-      [-10, -2].forEach((sx, i) => {
-        ctx.save();
-        ctx.translate(hx + sx, hy + 7 + Math.sin(time * 4 + i) * 1.5);
-        ctx.fillStyle = '#dfd4c4';
-        ctx.beginPath();
-        ctx.arc(0, 0, 5.2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#18100e';
-        ctx.fillRect(-2.5, -1, 1.5, 1.5);
-        ctx.fillRect(1, -1, 1.5, 1.5);
-        ctx.restore();
-      });
-
-      // Massive spiked steel shoulder pauldrons
-      const pg = ctx.createLinearGradient(cx - 24, cy - 6, cx + 24, cy + 14);
-      pg.addColorStop(0, '#8e97a3');
-      pg.addColorStop(1, '#434a54');
-      [-1, 1].forEach((side) => {
-        ctx.save();
-        ctx.translate(cx + side * 18, cy + 6);
-        ctx.fillStyle = pg;
-        ctx.strokeStyle = '#14171c';
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 12, 8.5, side * 0.3, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        // Spikes protruding from pauldron
-        ctx.fillStyle = '#b4bcc7';
-        ctx.beginPath();
-        ctx.moveTo(side * 4, -7);
-        ctx.lineTo(side * 10, -16);
-        ctx.lineTo(side * 10, -5);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
-      });
     }
   }
 
@@ -852,17 +666,15 @@ export class DemonCharacterRig {
       ctx.fillStyle = '#221c1b';
       ctx.strokeStyle = '#0d0909';
       ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.arc(0, 0, r + 3.5, 0, Math.PI * 2);
+      traceOrganicHead(ctx, 0, 0, r + 3.5, r + 3.5, 0.85);
       ctx.fill();
       ctx.stroke();
 
       const fg = ctx.createRadialGradient(-2, 0, 2, 0, 0, r);
       fg.addColorStop(0, '#eee4d5');
-      fg.addColorStop(1, '#b8a997');
+      fg.addColorStop(1, '#a99987');
       ctx.fillStyle = fg;
-      ctx.beginPath();
-      ctx.arc(2, 1, r - 2.5, 0, Math.PI * 2);
+      traceOrganicHead(ctx, 2, 1, r - 2.5, r - 1.5, 0.82);
       ctx.fill();
 
       // Pointed dark hood silhouette overhanging brow
@@ -912,17 +724,27 @@ export class DemonCharacterRig {
       return;
     }
 
-    // Pale bone skull base
+    // Sculpted organic bone skull with cheekbones, brow ridge, cracks & fangs!
     const sg = ctx.createRadialGradient(-4, -4, 3, 0, 0, r + 2);
     sg.addColorStop(0, '#f5eee4');
     sg.addColorStop(0.75, '#ddd1c2');
-    sg.addColorStop(1, '#afa08f');
+    sg.addColorStop(1, '#a69684');
     ctx.fillStyle = sg;
     ctx.strokeStyle = '#150f0d';
     ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    traceOrganicHead(ctx, 0, 0, r * 0.96, r * 1.04, 0.78);
     ctx.fill();
+    ctx.stroke();
+
+    // Fine skull cracks & brow crease
+    ctx.strokeStyle = 'rgba(42, 26, 20, 0.5)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-6, -r * 0.72);
+    ctx.lineTo(-2, -r * 0.35);
+    ctx.moveTo(4, -5.5);
+    ctx.lineTo(7, -3.5);
+    ctx.lineTo(10, -5.5);
     ctx.stroke();
 
     // Curved Horns

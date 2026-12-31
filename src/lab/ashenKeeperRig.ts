@@ -1,25 +1,26 @@
 import gsap from 'gsap';
+import {
+  SpringValue,
+  Vec2,
+  VerletChain,
+  clamp,
+  drawArticulatedFoot,
+  drawConnectedLimb,
+  drawVerletRibbon,
+  fillWithInkTexture,
+  lerp,
+  solveTwoBoneIK,
+} from '../rig/Skeleton2D';
 
 /**
- * PRIORITY 1 RECONSTRUCTION: Demon I — The Ashen Keeper (The Guardian of the Dying Flame)
- *
- * Faithful hand-inked 2D bone rig built directly from charactersdesign/ashen_keeper.jpg:
- * Hierarchy:
- *   ASHEN_KEEPER_ROOT
- *   ├── Back_Halo (Halo_Main_Ring [broken top], Halo_Crossbar, Halo_Spikes, Left_Bells, Right_Bells)
- *   ├── Leg_System (Left_Leg, Right_Leg, Feet)
- *   ├── Body (Robe_Back, Torso, Chest_X_Wrap, Robe_Front, Robe_Cloth_Fragments, Belt, Crimson_Tabard)
- *   ├── Head (Neck, Face, Cracks, Eyes, Forehead_Mark, Mouth, Side_Flame, Final_Flame_Crown)
- *   ├── Right_Arm (Shredded_Sleeve, Upper_Arm, Elbow, Forearm, Wrist, Organic_Clawed_Hand)
- *   ├── Left_Arm (Shredded_Sleeve, Upper_Arm, Elbow, Forearm, Wrist, Grip_Hand)
- *   └── Lantern_System (5-node Verlet Chain_Links, Lantern_Body, Hex_Glass_Panes, Lantern_Flame)
- *
- * Features real secondary physics:
- * - Multi-link Verlet pendulum chain + lantern body responding to root acceleration, cast & hit recoil
- * - Damped spring-lag cloth physics for back robes, front tabard & tattered ribbon fragments
- * - Independent damped spring-pendulum physics for all hanging bronze temple bells
- * - Full state machine: IDLE, HOVER_MOVE, CAST_FIREBALL, HIT, FINAL_FLAME
- * - Exact world-space cast-hand socket (`castHandWorld`) for accurate meteor fireball launch!
+ * DEMON I — THE ASHEN KEEPER (The Guardian of the Dying Flame)
+ * Faithful 2D Skeletal Rig matching charactersdesign/ashen_keeper.jpg:
+ * - Gaunt, ancient ~5.8-head proportions (never chibi/cartoonish)
+ * - Sculpted ivory mask with orbital hollows, glowing almond eyes & wispy un-outlined temple fire
+ * - Fractured dark-bronze temple-wheel halo with jagged broken top, spikes & 2 asymmetric swinging temple bells
+ * - Layered ragged ash-charcoal robes, cloth cross-hatching, X-wrap chest bandages, circular gold buckle & crimson tabard
+ * - Anatomical gnarled 4-finger+thumb ember-clawed casting hand with tattered sleeve + exact `castHandWorld` socket
+ * - 5-link Verlet chain lantern + Verlet trailing cloth strips + full 5-state animation controller
  */
 
 export type AshenKeeperState =
@@ -28,18 +29,6 @@ export type AshenKeeperState =
   | 'CAST_FIREBALL'
   | 'HIT'
   | 'FINAL_FLAME';
-
-interface Vec2 {
-  x: number;
-  y: number;
-}
-
-interface VerletNode {
-  x: number;
-  y: number;
-  px: number;
-  py: number;
-}
 
 interface KeeperEmber {
   x: number;
@@ -63,52 +52,8 @@ export interface AshenKeeperCastCallbacks {
   onFireballLaunch?: (handX: number, handY: number) => void;
 }
 
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
-
-function drawTwoBoneLimb(
-  ctx: CanvasRenderingContext2D,
-  a: Vec2,
-  b: Vec2,
-  c: Vec2,
-  width: number,
-  color = '#120b0c',
-  tipColor?: string,
-  rimColor = 'rgba(255, 198, 138, 0.22)'
-): void {
-  ctx.save();
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-
-  if (tipColor) {
-    const g = ctx.createLinearGradient(a.x, a.y, c.x, c.y);
-    g.addColorStop(0, color);
-    g.addColorStop(0.58, color);
-    g.addColorStop(1, tipColor);
-    ctx.strokeStyle = g;
-  } else {
-    ctx.strokeStyle = color;
-  }
-
-  ctx.lineWidth = width;
-  ctx.beginPath();
-  ctx.moveTo(a.x, a.y);
-  ctx.lineTo(b.x, b.y);
-  ctx.lineTo(c.x, c.y);
-  ctx.stroke();
-
-  // Warm rim highlight from lantern/fire
-  ctx.strokeStyle = rimColor;
-  ctx.lineWidth = Math.max(1.1, width * 0.22);
-  ctx.beginPath();
-  ctx.moveTo(a.x - 1, a.y - 1);
-  ctx.lineTo(b.x - 1, b.y - 1);
-  ctx.stroke();
-  ctx.restore();
-}
-
-/** Organic multi-tongued jagged flame silhouette matching charactersdesign/ashen_keeper.jpg */
-function drawFlameCluster(
+/** Organic translucent flame plume — zero heavy cartoon outline so fire feels living */
+function drawLivingFlamePlume(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
@@ -120,49 +65,55 @@ function drawFlameCluster(
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
-  ctx.scale(scale, scale * (0.94 + intensity * 0.2));
+  ctx.scale(scale, scale * (0.94 + intensity * 0.16));
 
-  const w1 = Math.sin(time * 13.5) * 6;
+  const w1 = Math.sin(time * 13.5) * 6.5;
   const w2 = Math.cos(time * 17.2) * 5;
-  const w3 = Math.sin(time * 11.1 + 1.2) * 7;
+  const w3 = Math.sin(time * 10.6 + 1.4) * 7.5;
 
-  // Outer crimson-ember tongue
+  // Soft outer crimson-orange ember haze
   ctx.save();
-  ctx.shadowColor = '#ff4d1a';
-  ctx.shadowBlur = 20 * intensity;
-  ctx.fillStyle = '#d93818';
-  ctx.strokeStyle = '#330b08';
-  ctx.lineWidth = 2.0;
+  ctx.globalCompositeOperation = 'lighter';
+  const haze = ctx.createRadialGradient(8, -28, 4, 8, -32, 64);
+  haze.addColorStop(0, `rgba(255, 110, 28, ${0.42 * intensity})`);
+  haze.addColorStop(0.6, `rgba(200, 36, 12, ${0.2 * intensity})`);
+  haze.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = haze;
   ctx.beginPath();
-  ctx.moveTo(-18, 8);
-  ctx.quadraticCurveTo(-24, -18, -10 + w2 * 0.6, -34);
-  ctx.quadraticCurveTo(-4, -22, 0 + w1 * 0.4, -28);
-  ctx.quadraticCurveTo(8, -56, 22 + w1, -78 * (0.9 + intensity * 0.14));
-  ctx.quadraticCurveTo(16, -46, 26 + w3 * 0.5, -56);
-  ctx.quadraticCurveTo(32, -26, 20, -14);
-  ctx.quadraticCurveTo(28, -4, 16, 12);
-  ctx.closePath();
+  ctx.arc(8, -32, 64, 0, Math.PI * 2);
   ctx.fill();
-  ctx.stroke();
   ctx.restore();
 
-  // Mid bright molten orange layer
-  ctx.fillStyle = '#ff7d24';
+  // Outer ragged crimson flame tongues
+  ctx.fillStyle = 'rgba(218, 48, 18, 0.92)';
   ctx.beginPath();
-  ctx.moveTo(-11, 6);
-  ctx.quadraticCurveTo(-12, -16, -2 + w2 * 0.4, -26);
-  ctx.quadraticCurveTo(6, -42, 16 + w1 * 0.75, -56 * (0.9 + intensity * 0.12));
-  ctx.quadraticCurveTo(15, -30, 19 + w3 * 0.35, -34);
-  ctx.quadraticCurveTo(21, -10, 12, 8);
+  ctx.moveTo(-13, 6);
+  ctx.quadraticCurveTo(-19, -15, -7 + w2 * 0.55, -34);
+  ctx.quadraticCurveTo(-2, -20, 2 + w1 * 0.35, -26);
+  ctx.quadraticCurveTo(9, -54, 24 + w1, -76 * (0.9 + intensity * 0.12));
+  ctx.quadraticCurveTo(17, -42, 26 + w3 * 0.45, -52);
+  ctx.quadraticCurveTo(28, -22, 16, -11);
+  ctx.quadraticCurveTo(22, -2, 12, 9);
   ctx.closePath();
   ctx.fill();
 
-  // Inner incandescent yellow-white core
-  ctx.fillStyle = intensity > 1.25 ? '#fffdf0' : '#ffe27c';
+  // Bright molten orange heart
+  ctx.fillStyle = 'rgba(255, 132, 34, 0.94)';
   ctx.beginPath();
-  ctx.moveTo(-6, 5);
-  ctx.quadraticCurveTo(-2, -14, 10 + w1 * 0.45, -32);
-  ctx.quadraticCurveTo(11, -12, 8, 5);
+  ctx.moveTo(-7, 5);
+  ctx.quadraticCurveTo(-8, -14, 1 + w2 * 0.38, -24);
+  ctx.quadraticCurveTo(7, -40, 17 + w1 * 0.72, -55 * (0.9 + intensity * 0.1));
+  ctx.quadraticCurveTo(14, -28, 18 + w3 * 0.3, -32);
+  ctx.quadraticCurveTo(17, -8, 9, 6);
+  ctx.closePath();
+  ctx.fill();
+
+  // White-gold incandescent core
+  ctx.fillStyle = intensity > 1.25 ? '#fffdf2' : '#ffe484';
+  ctx.beginPath();
+  ctx.moveTo(-3, 4);
+  ctx.quadraticCurveTo(1, -14, 10 + w1 * 0.4, -31);
+  ctx.quadraticCurveTo(9, -11, 6, 4);
   ctx.closePath();
   ctx.fill();
 
@@ -176,69 +127,49 @@ export class AshenKeeperController {
   vy = 0;
   private prevX: number;
   scale: number;
-  facing: 1 | -1 = -1; // -1 faces LEFT (toward defenders in the courtyard)
+  facing: 1 | -1 = -1;
 
   state: AshenKeeperState = 'IDLE';
   finalFlame = false;
-  finalFlameMix = 0; // smoothed 0..1 via gsap
+  finalFlameMix = 0;
 
-  // Cast timeline values driven smoothly inside update()
   private castTimer = 0;
-  private castCharge = 0; // 0..1
-  private castRaise = 0; // 0..1
-  private castThrust = 0; // 0..1
-  private castLean = 0; // -1..1
+  private castCharge = 0;
+  private castRaise = 0;
+  private castThrust = 0;
+  private castLean = 0;
   private castFired = false;
 
-  // Hit recoil state
   private hitTimer = 0;
   private hitFlash = 0;
   private hitRecoil = 0;
 
-  // Secondary spring-pendulum physics: robes, halo, and 4 temple bells
-  private robeSway = 0;
-  private robeVel = 0;
-  private tabardSway = 0;
-  private tabardVel = 0;
-  private haloTilt = 0;
-  private haloVel = 0;
-  private bellAngles = [0, 0, 0, 0];
-  private bellVels = [0, 0, 0, 0];
+  // Secondary spring pendulums
+  private robeSpring = new SpringValue();
+  private tabardSpring = new SpringValue();
+  private haloSpring = new SpringValue();
+  private bellSprings = [new SpringValue(), new SpringValue()];
 
-  // Real 5-node Verlet pendulum chain for the hanging temple lantern!
-  private chain: VerletNode[] = [];
-  private readonly linkLen = 9.5;
-  private readonly numLinks = 5;
+  // Real Verlet physics chains: lantern chain + left/right trailing tattered cloth tails
+  private lanternChain: VerletChain;
+  private backClothTail: VerletChain;
+  private sleeveTail: VerletChain;
 
-  // World-space sockets updated each render for fireball spawning & debug overlay
   castHandWorld: Vec2 = { x: 0, y: 0 };
   lanternHandWorld: Vec2 = { x: 0, y: 0 };
 
-  // Local ambient embers rising from head flame, claws & lantern
   private embers: KeeperEmber[] = [];
   private callbacks: AshenKeeperCastCallbacks = {};
 
-  constructor(x: number, y: number, scale = 1.05, facing: 1 | -1 = -1) {
+  constructor(x: number, y: number, scale = 1.0, facing: 1 | -1 = -1) {
     this.x = x;
     this.y = y;
     this.prevX = x;
     this.scale = scale;
     this.facing = facing;
-    this.initChain();
-  }
-
-  private initChain(): void {
-    this.chain = [];
-    const anchorX = this.x + this.facing * 56 * this.scale;
-    const anchorY = this.y - 118 * this.scale;
-    for (let i = 0; i < this.numLinks; i++) {
-      this.chain.push({
-        x: anchorX,
-        y: anchorY + i * this.linkLen * this.scale,
-        px: anchorX,
-        py: anchorY + i * this.linkLen * this.scale,
-      });
-    }
+    this.lanternChain = new VerletChain(5, 8.5 * scale, x + facing * 46 * scale, y - 160 * scale, 1100 * scale, 0.96);
+    this.backClothTail = new VerletChain(4, 13 * scale, x - facing * 14 * scale, y - 108 * scale, 680 * scale, 0.91);
+    this.sleeveTail = new VerletChain(4, 11 * scale, x - facing * 34 * scale, y - 165 * scale, 720 * scale, 0.9);
   }
 
   reset(x: number, y: number, facing: 1 | -1 = -1): void {
@@ -258,15 +189,13 @@ export class AshenKeeperController {
     this.hitTimer = 0;
     this.hitFlash = 0;
     this.hitRecoil = 0;
-    this.robeSway = 0;
-    this.robeVel = 0;
-    this.tabardSway = 0;
-    this.tabardVel = 0;
-    this.haloTilt = 0;
-    this.haloVel = 0;
-    this.bellAngles = [0, 0, 0, 0];
-    this.bellVels = [0, 0, 0, 0];
-    this.initChain();
+    this.robeSpring = new SpringValue();
+    this.tabardSpring = new SpringValue();
+    this.haloSpring = new SpringValue();
+    this.bellSprings = [new SpringValue(), new SpringValue()];
+    this.lanternChain.reset(5, x + facing * 46 * this.scale, y - 160 * this.scale);
+    this.backClothTail.reset(4, x - facing * 14 * this.scale, y - 108 * this.scale);
+    this.sleeveTail.reset(4, x - facing * 34 * this.scale, y - 165 * this.scale);
   }
 
   getCastCharge(): number {
@@ -274,7 +203,7 @@ export class AshenKeeperController {
   }
 
   getCastProgress(): number {
-    return this.state === 'CAST_FIREBALL' ? Math.min(1, this.castTimer / 2.45) : 0;
+    return this.state === 'CAST_FIREBALL' ? clamp(this.castTimer / 2.45, 0, 1) : 0;
   }
 
   setCallbacks(cb: AshenKeeperCastCallbacks): void {
@@ -293,17 +222,13 @@ export class AshenKeeperController {
     this.hitTimer = 0.42;
     this.hitFlash = 0.25;
     this.hitRecoil = dir;
-    this.haloVel += dir * 2.2;
-    this.robeVel += dir * 4.5;
-    this.tabardVel += dir * 5.2;
-    for (let i = 0; i < 4; i++) {
-      this.bellVels[i] += dir * (4.2 + i * 0.55);
-    }
-    // Kick lantern chain physically
-    if (this.chain.length > 0) {
-      const tip = this.chain[this.chain.length - 1];
-      tip.px -= dir * 14 * this.scale;
-    }
+    this.haloSpring.impulse(dir * 2.0);
+    this.robeSpring.impulse(dir * 4.4);
+    this.tabardSpring.impulse(dir * 5.0);
+    this.bellSprings[0].impulse(dir * 4.5);
+    this.bellSprings[1].impulse(dir * 5.1);
+    this.lanternChain.impulseTip(-dir * 16 * this.scale, 0);
+    this.backClothTail.impulseTip(-dir * 14 * this.scale, -4 * this.scale);
     if (this.state !== 'CAST_FIREBALL') {
       this.state = 'HIT';
     }
@@ -322,94 +247,114 @@ export class AshenKeeperController {
     } else if (!enabled && this.state === 'FINAL_FLAME') {
       this.state = 'IDLE';
     }
-    // Subtle ignition jolt on halo & bells
-    this.bellVels = this.bellVels.map((v, i) => v + (i % 2 === 0 ? -3.2 : 3.2));
-    this.robeVel += this.facing * 2.4;
+    this.bellSprings[0].impulse(-3.4);
+    this.bellSprings[1].impulse(3.4);
+    this.robeSpring.impulse(this.facing * 2.5);
   }
 
-  private getLocalSockets(time: number) {
-    const hover = Math.sin(time * 2.15) * (5 + this.finalFlameMix * 3);
+  /** Computes full hierarchical bone joints (5.8-head ancient demon proportions) */
+  private computeJoints(time: number) {
+    const hover = Math.sin(time * 2.1) * (4.5 + this.finalFlameMix * 3);
     const lean =
-      this.castLean * 16 +
-      this.hitRecoil * Math.max(0, this.hitTimer / 0.42) * 18 +
-      clamp(this.vx * 0.045, -14, 14);
-    const riseOffset = this.state === 'CAST_FIREBALL' ? -12 * this.castCharge : 0;
+      this.castLean * 14 +
+      this.hitRecoil * Math.max(0, this.hitTimer / 0.42) * 16 +
+      clamp(this.vx * 0.04, -12, 12);
+    const rise = this.state === 'CAST_FIREBALL' ? -10 * this.castCharge : 0;
 
-    const hip: Vec2 = { x: lean * 0.35, y: -78 + hover + riseOffset };
-    const sh: Vec2 = { x: lean, y: -154 + hover + riseOffset };
+    // Gaunt elongated anatomy (~248px tall vs 42px skull = ~5.8 heads tall!)
+    const hips: Vec2 = { x: lean * 0.3, y: -112 + hover + rise };
+    const spine: Vec2 = { x: lean * 0.65, y: -154 + hover + rise };
+    const chest: Vec2 = { x: lean, y: -194 + hover + rise };
+    const neck: Vec2 = { x: lean * 1.06, y: -208 + hover + rise };
+    const head: Vec2 = { x: lean * 1.08, y: -230 + hover + rise };
 
-    // Right arm = Clawed casting arm (back/viewer-left side when facing LEFT -1!)
-    // Local +X = FORWARD toward target!
-    const idleFloat = Math.sin(time * 2.6 + 0.8) * 5;
-    const clawRaiseY = -this.castRaise * 86;
-    const clawForwardX = this.castThrust * 116;
-    const clawElbow: Vec2 = {
-      x: sh.x + lerp(-34, 42, this.castThrust) - this.castRaise * 10,
-      y: sh.y + 18 + clawRaiseY * 0.52 + idleFloat * 0.5,
+    // Two-bone IK for Right Casting Arm (elbow bends naturally downward-relaxed in idle, lifts cleanly for meteor cast!)
+    const rShoulder: Vec2 = { x: chest.x - 13, y: chest.y + 7 };
+    const idleFloat = Math.sin(time * 2.5 + 0.7) * 4.5;
+    const clawTarget: Vec2 = {
+      x: chest.x - 42 + this.castThrust * 102 + this.castRaise * 18,
+      y: chest.y + 48 - this.castRaise * 84 + this.castThrust * 20 + idleFloat,
     };
-    const clawHand: Vec2 = {
-      x: sh.x - 64 + clawForwardX + this.castRaise * 22,
-      y: sh.y + 42 + clawRaiseY + this.castThrust * 30 + idleFloat,
-    };
+    const rIK = solveTwoBoneIK(rShoulder, clawTarget, 34, 34, -1);
 
-    // Left arm = Lantern arm (forward-low holding the chained lantern!)
-    const lElbow: Vec2 = {
-      x: sh.x + 34 - this.castThrust * 14,
-      y: sh.y + 18 - this.castCharge * 8,
+    // Two-bone IK for Left Lantern Arm (natural soft downward elbow holding chained lantern CLEAR of robes!)
+    const lShoulder: Vec2 = { x: chest.x + 13, y: chest.y + 7 };
+    const lTarget: Vec2 = {
+      x: chest.x + 56 - this.castThrust * 14,
+      y: chest.y + 32 + Math.sin(time * 2.1 + 0.5) * 3 - this.castCharge * 8,
     };
-    const lHand: Vec2 = {
-      x: sh.x + 56 - this.castThrust * 18,
-      y: sh.y + 38 + Math.sin(time * 2.15 + 0.5) * 3 - this.castCharge * 10,
-    };
+    const lIK = solveTwoBoneIK(lShoulder, lTarget, 30, 30, 1);
 
-    return { hover, lean, riseOffset, hip, sh, clawElbow, clawHand, lElbow, lHand };
+    // Two-bone IK for hovering sinister slender legs
+    const legTrail = clamp(-this.vx * 0.14 * this.facing, -18, 18);
+    const lSway = Math.sin(time * 2.1) * 3.5;
+    const lHip: Vec2 = { x: hips.x + 5, y: hips.y + 2 };
+    const rHip: Vec2 = { x: hips.x - 5, y: hips.y + 2 };
+    const lLegIK = solveTwoBoneIK(lHip, { x: hips.x + 16 + legTrail, y: -14 + hover * 0.4 - lSway }, 50, 50, -1);
+    const rLegIK = solveTwoBoneIK(rHip, { x: hips.x - 18 + legTrail, y: -12 + hover * 0.4 + lSway }, 50, 50, -1);
+
+    return {
+      hover,
+      lean,
+      hips,
+      spine,
+      chest,
+      neck,
+      head,
+      lShoulder,
+      lElbow: lIK.mid,
+      lHand: lIK.end,
+      rShoulder,
+      rElbow: rIK.mid,
+      rHand: rIK.end,
+      lHip,
+      lKnee: lLegIK.mid,
+      lFoot: lLegIK.end,
+      rHip,
+      rKnee: rLegIK.mid,
+      rFoot: rLegIK.end,
+    };
   }
 
   update(dt: number, time: number, moveInput = 0, moveSpeed = 165, autoFace = true): void {
     const safeDt = Math.min(dt, 0.05);
     if (safeDt <= 0) return;
 
-    // 1. State machine & movement
     if (this.state === 'CAST_FIREBALL') {
       this.vx *= Math.pow(0.05, safeDt);
       this.castTimer += safeDt;
       const t = this.castTimer;
       if (t < 0.45) {
-        // Beat 1-2: Lean back & raise arm
         const p = t / 0.45;
         this.castLean = lerp(0, -0.85, p);
         this.castRaise = lerp(0, 1, p);
         this.castCharge = lerp(0, 0.25, p);
         this.castThrust = 0;
       } else if (t < 1.5) {
-        // Beat 3-5: Gather swirling molten magma orb at clawed hand!
         const p = (t - 0.45) / 1.05;
-        this.castLean = -0.85 + Math.sin(t * 22) * 0.06;
+        this.castLean = -0.85 + Math.sin(t * 22) * 0.05;
         this.castRaise = 1;
         this.castCharge = lerp(0.25, 1.0, p);
         this.castThrust = 0;
       } else if (t < 1.8) {
-        // Beat 6-8: Rotate torso & thrust clawed arm violently forward -> launch projectile!
         const p = (t - 1.5) / 0.3;
         this.castLean = lerp(-0.85, 1.0, p);
-        this.castRaise = lerp(1, 0.32, p);
+        this.castRaise = lerp(1, 0.3, p);
         this.castThrust = Math.pow(p, 0.7);
         this.castCharge = Math.max(0, 1 - p * 1.4);
         if (!this.castFired && p >= 0.48) {
           this.castFired = true;
-          this.haloVel += this.facing * 2.2;
-          this.robeVel -= this.facing * 5.2;
-          for (let i = 0; i < 4; i++) this.bellVels[i] -= this.facing * 4.0;
-          if (this.chain.length > 0) {
-            this.chain[this.chain.length - 1].px += this.facing * 16 * this.scale;
-          }
+          this.haloSpring.impulse(this.facing * 2.0);
+          this.robeSpring.impulse(-this.facing * 4.8);
+          this.bellSprings[0].impulse(-this.facing * 4.2);
+          this.bellSprings[1].impulse(-this.facing * 3.8);
+          this.lanternChain.impulseTip(this.facing * 18 * this.scale, 0);
           this.callbacks.onFireballLaunch?.(this.castHandWorld.x, this.castHandWorld.y);
         }
       } else if (t < 2.45) {
-        // Beat 9-10: Settle smoothly back to IDLE
         const p = (t - 1.8) / 0.65;
         this.castLean = lerp(1.0, 0, p);
-        this.castRaise = lerp(0.32, 0, p);
+        this.castRaise = lerp(0.3, 0, p);
         this.castThrust = lerp(1, 0, p);
         this.castCharge = 0;
       } else {
@@ -428,13 +373,10 @@ export class AshenKeeperController {
         this.state = this.finalFlame ? 'FINAL_FLAME' : 'IDLE';
       }
     } else {
-      // IDLE / HOVER_MOVE / FINAL_FLAME
       const targetVx = moveInput * moveSpeed;
       this.vx += (targetVx - this.vx) * Math.min(1, safeDt * 6.5);
       if (Math.abs(moveInput) > 0.05) {
-        if (autoFace) {
-          this.facing = moveInput > 0 ? 1 : -1;
-        }
+        if (autoFace) this.facing = moveInput > 0 ? 1 : -1;
         this.state = 'HOVER_MOVE';
       } else if (Math.abs(this.vx) < 12) {
         this.state = this.finalFlame ? 'FINAL_FLAME' : 'IDLE';
@@ -446,129 +388,80 @@ export class AshenKeeperController {
       this.hitTimer = Math.max(0, this.hitTimer - safeDt);
     }
 
-    // Apply horizontal motion & measure acceleration for secondary physics
     this.prevX = this.x;
     this.x += this.vx * safeDt;
     const accelX = (this.x - this.prevX) / Math.max(0.008, safeDt);
 
-    // 2. Damped spring physics for Robes, Crimson Tabard, Halo & 4 Temple Bells!
-    const wind = Math.sin(time * 2.8) * (0.28 + this.finalFlameMix * 0.35) + Math.cos(time * 1.4) * 0.14;
-    const drag = -clamp(accelX * 0.0038, -0.75, 0.75);
-    const targetRobe = drag + wind * 0.48 - this.castLean * 0.25 * this.facing;
-    const kRobe = 38;
-    const dRobe = 4.6;
-    this.robeVel += ((targetRobe - this.robeSway) * kRobe - this.robeVel * dRobe) * safeDt;
-    this.robeSway += this.robeVel * safeDt;
-
-    const targetTab = drag * 1.25 + wind * 0.65;
-    this.tabardVel += ((targetTab - this.tabardSway) * 32 - this.tabardVel * 4.0) * safeDt;
-    this.tabardSway += this.tabardVel * safeDt;
-
-    const targetHalo = clamp(-accelX * 0.00045, -0.1, 0.1) + Math.sin(time * 1.05) * 0.032;
-    this.haloVel += ((targetHalo - this.haloTilt) * 28 - this.haloVel * 5.2) * safeDt;
-    this.haloTilt += this.haloVel * safeDt;
-
-    for (let i = 0; i < 4; i++) {
+    // Update damped springs for robe, crimson tabard, halo & 2 asymmetric temple bells
+    const wind = Math.sin(time * 2.6) * (0.24 + this.finalFlameMix * 0.32) + Math.cos(time * 1.4) * 0.12;
+    const drag = -clamp(accelX * 0.0034, -0.7, 0.7);
+    this.robeSpring.update(safeDt, drag + wind * 0.45 - this.castLean * 0.22 * this.facing, 36, 4.8, 0.9);
+    this.tabardSpring.update(safeDt, drag * 1.2 + wind * 0.62, 30, 4.2, 1.0);
+    this.haloSpring.update(safeDt, clamp(-accelX * 0.0004, -0.09, 0.09) + Math.sin(time * 1.05) * 0.03, 28, 5.2, 0.24);
+    for (let i = 0; i < 2; i++) {
       const targetBell =
         clamp(-accelX * 0.0018, -0.45, 0.45) +
-        Math.sin(time * (2.4 + i * 0.28) + i * 1.6) * (0.1 + this.finalFlameMix * 0.08);
-      this.bellVels[i] += ((targetBell - this.bellAngles[i]) * (22 + i * 2) - this.bellVels[i] * 3.1) * safeDt;
-      this.bellAngles[i] = clamp(this.bellAngles[i] + this.bellVels[i] * safeDt, -0.72, 0.72);
+        Math.sin(time * (2.35 + i * 0.34) + i * 1.8) * (0.11 + this.finalFlameMix * 0.09);
+      this.bellSprings[i].update(safeDt, targetBell, 22 + i * 3, 3.0, 0.68);
     }
 
-    // 3. Update world-space sockets
-    const sock = this.getLocalSockets(time);
+    const j = this.computeJoints(time);
     this.lanternHandWorld = {
-      x: this.x + sock.lHand.x * this.facing * this.scale,
-      y: this.y + sock.lHand.y * this.scale,
+      x: this.x + j.lHand.x * this.facing * this.scale,
+      y: this.y + j.lHand.y * this.scale,
     };
     this.castHandWorld = {
-      x: this.x + sock.clawHand.x * this.facing * this.scale,
-      y: this.y + sock.clawHand.y * this.scale,
+      x: this.x + j.rHand.x * this.facing * this.scale,
+      y: this.y + j.rHand.y * this.scale,
     };
 
-    // 4. Real Verlet integration for the 5-link lantern chain!
-    if (this.chain.length !== this.numLinks) this.initChain();
-    const gravity = 1080 * this.scale;
-    const damping = 0.965;
-    const linkWorld = this.linkLen * this.scale;
+    const breezeX = Math.sin(time * 2.6) * (22 + this.finalFlameMix * 36) * this.scale - this.vx * 0.55;
+    this.lanternChain.update(safeDt, this.lanternHandWorld.x, this.lanternHandWorld.y, breezeX * 0.6);
+    this.backClothTail.update(
+      safeDt,
+      this.x + (j.hips.x - 16) * this.facing * this.scale,
+      this.y + (j.hips.y + 18) * this.scale,
+      breezeX - 30 * this.facing
+    );
+    this.sleeveTail.update(
+      safeDt,
+      this.x + j.rElbow.x * this.facing * this.scale,
+      this.y + (j.rElbow.y + 8) * this.scale,
+      breezeX * 0.8
+    );
 
-    // Anchor link 0 directly to exact Lantern_Hand socket
-    this.chain[0].x = this.lanternHandWorld.x;
-    this.chain[0].y = this.lanternHandWorld.y;
-    this.chain[0].px = this.lanternHandWorld.x;
-    this.chain[0].py = this.lanternHandWorld.y;
-
-    for (let i = 1; i < this.chain.length; i++) {
-      const n = this.chain[i];
-      const dvx = (n.x - n.px) * damping;
-      const dvy = (n.y - n.py) * damping;
-      n.px = n.x;
-      n.py = n.y;
-      const breeze = Math.sin(time * 2.6 + i * 0.6) * (16 + this.finalFlameMix * 32) * this.scale;
-      n.x += dvx + breeze * safeDt * safeDt;
-      n.y += dvy + gravity * safeDt * safeDt;
-    }
-
-    // Constraint relaxation (5 iterations keeps chain crisp & non-stretchy!)
-    for (let iter = 0; iter < 5; iter++) {
-      this.chain[0].x = this.lanternHandWorld.x;
-      this.chain[0].y = this.lanternHandWorld.y;
-      for (let i = 1; i < this.chain.length; i++) {
-        const a = this.chain[i - 1];
-        const b = this.chain[i];
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const dist = Math.hypot(dx, dy) || 0.001;
-        const diff = (dist - linkWorld) / dist;
-        if (i === 1) {
-          b.x -= dx * diff;
-          b.y -= dy * diff;
-        } else {
-          a.x += dx * diff * 0.35;
-          a.y += dy * diff * 0.35;
-          b.x -= dx * diff * 0.65;
-          b.y -= dy * diff * 0.65;
-        }
-      }
-    }
-
-    // 5. Local rising embers from head flame, claws, lantern & halo (Final Flame!)
-    const spawnRate = this.finalFlame ? 0.55 : this.castCharge > 0.1 ? 0.45 : 0.18;
-    if (Math.random() < spawnRate && this.embers.length < 48) {
-      const tip = this.chain[this.chain.length - 1];
-      const srcPick = Math.random();
-      let ex = this.x;
-      let ey = this.y - 190 * this.scale;
-      if (srcPick < 0.35) {
-        // Head flame ember
-        ex = this.x + (Math.random() - 0.5) * 34 * this.scale;
-        ey = this.y - 210 * this.scale;
-      } else if (srcPick < 0.65) {
-        // Lantern ember
-        ex = tip.x + (Math.random() - 0.5) * 20 * this.scale;
-        ey = tip.y + 18 * this.scale;
-      } else {
-        // Cast claw ember
-        ex = this.castHandWorld.x + (Math.random() - 0.5) * 18 * this.scale;
-        ey = this.castHandWorld.y + (Math.random() - 0.5) * 18 * this.scale;
-      }
+    // Rising embers from temple fire, lantern & claws
+    const spawnRate = this.finalFlame ? 0.56 : this.castCharge > 0.1 ? 0.44 : 0.16;
+    if (Math.random() < spawnRate && this.embers.length < 44) {
+      const tip = this.lanternChain.nodes[this.lanternChain.nodes.length - 1];
+      const src = Math.random();
+      const ex =
+        src < 0.36
+          ? this.x + (Math.random() - 0.5) * 28 * this.scale
+          : src < 0.68 && tip
+          ? tip.x + (Math.random() - 0.5) * 16 * this.scale
+          : this.castHandWorld.x + (Math.random() - 0.5) * 14 * this.scale;
+      const ey =
+        src < 0.36
+          ? this.y - 252 * this.scale
+          : src < 0.68 && tip
+          ? tip.y + 14 * this.scale
+          : this.castHandWorld.y;
       this.embers.push({
         x: ex,
         y: ey,
-        vx: (Math.random() - 0.5) * 36 - this.vx * 0.25,
-        vy: -42 - Math.random() * 88,
+        vx: (Math.random() - 0.5) * 32 - this.vx * 0.25,
+        vy: -40 - Math.random() * 82,
         life: 0,
         maxLife: 0.6 + Math.random() * 0.7,
-        size: 1.8 + Math.random() * 2.8,
+        size: 1.6 + Math.random() * 2.4,
         color: Math.random() < 0.35 ? '#fff3b8' : Math.random() < 0.7 ? '#ff9432' : '#e03e1f',
       });
     }
-
     for (let i = this.embers.length - 1; i >= 0; i--) {
       const e = this.embers[i];
       e.life += safeDt;
-      e.x += (e.vx + Math.sin(time * 5 + i) * 14) * safeDt;
+      e.x += (e.vx + Math.sin(time * 5 + i) * 12) * safeDt;
       e.y += e.vy * safeDt;
       if (e.life >= e.maxLife) this.embers.splice(i, 1);
     }
@@ -576,11 +469,11 @@ export class AshenKeeperController {
 
   render(opts: AshenKeeperRenderOpts): void {
     const { ctx, groundY, time, showBones = false } = opts;
-    const sock = this.getLocalSockets(time);
+    const j = this.computeJoints(time);
     const ff = this.finalFlameMix;
     const intensity = 1 + ff * 0.55 + this.castCharge * 0.45;
 
-    // 1. Grounded contact shadow (softens as he hovers higher!)
+    // 1. Ground contact shadow + warm firelight reflection from lantern
     const hoverDist = clamp(groundY - this.y, 0, 80);
     const shadowAlpha = clamp(0.68 - hoverDist * 0.005, 0.25, 0.68);
     ctx.save();
@@ -589,116 +482,112 @@ export class AshenKeeperController {
     ctx.ellipse(
       this.x,
       groundY + 3,
-      (52 - hoverDist * 0.25) * this.scale,
-      (10 - hoverDist * 0.04) * this.scale,
+      (46 - hoverDist * 0.2) * this.scale,
+      (9 - hoverDist * 0.04) * this.scale,
       0,
       0,
       Math.PI * 2
     );
     ctx.fill();
 
-    // Warm orange firelight pool cast onto the ground from the swinging lantern!
-    const lTip = this.chain[this.chain.length - 1];
+    const lTip = this.lanternChain.nodes[this.lanternChain.nodes.length - 1];
     if (lTip) {
-      const gPool = ctx.createRadialGradient(lTip.x, groundY, 4, lTip.x, groundY, 85 * this.scale);
-      gPool.addColorStop(0, `rgba(255, 132, 42, ${0.22 + ff * 0.14})`);
+      const gPool = ctx.createRadialGradient(lTip.x, groundY, 4, lTip.x, groundY, 82 * this.scale);
+      gPool.addColorStop(0, `rgba(255, 132, 42, ${0.24 + ff * 0.14})`);
       gPool.addColorStop(1, 'rgba(255, 72, 18, 0)');
       ctx.fillStyle = gPool;
       ctx.beginPath();
-      ctx.ellipse(lTip.x, groundY + 2, 85 * this.scale, 18 * this.scale, 0, 0, Math.PI * 2);
+      ctx.ellipse(lTip.x, groundY + 2, 82 * this.scale, 16 * this.scale, 0, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
 
-    // Ambient dark-crimson supernatural aura behind body
+    // Supernatural atmospheric aura
     ctx.save();
-    const auraR = (132 + ff * 68 + this.castCharge * 95) * this.scale;
+    const auraR = (118 + ff * 64 + this.castCharge * 86) * this.scale;
     const aura = ctx.createRadialGradient(
       this.x,
-      this.y - 135 * this.scale,
-      12,
+      this.y - 195 * this.scale,
+      10,
       this.x,
-      this.y - 135 * this.scale,
+      this.y - 195 * this.scale,
       auraR
     );
-    aura.addColorStop(0, `rgba(255, 108, 32, ${0.28 + ff * 0.26 + this.castCharge * 0.34})`);
-    aura.addColorStop(0.5, `rgba(148, 26, 16, ${0.22 + ff * 0.18})`);
+    aura.addColorStop(0, `rgba(255, 108, 32, ${0.25 + ff * 0.25 + this.castCharge * 0.34})`);
+    aura.addColorStop(0.5, `rgba(148, 26, 16, ${0.18 + ff * 0.16})`);
     aura.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = aura;
     ctx.beginPath();
-    ctx.arc(this.x, this.y - 135 * this.scale, auraR, 0, Math.PI * 2);
+    ctx.arc(this.x, this.y - 195 * this.scale, auraR, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
-    // Enter Keeper local root transform
+    // Verlet cloth ribbons drawn in world space behind robes
+    drawVerletRibbon(ctx, this.backClothTail, 11 * this.scale, 2.5 * this.scale, '#2c1b1a', '#0f0809');
+    drawVerletRibbon(ctx, this.sleeveTail, 10 * this.scale, 2 * this.scale, '#3b2523', '#0f0809');
+
+    // Enter Keeper root space
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.scale(this.facing * this.scale, this.scale);
 
-    // ===== BACK_HALO =====
+    // ===== BACK_HALO (Fractured dark-bronze wheel + jagged top break + 2 asymmetric temple bells) =====
     ctx.save();
-    ctx.translate(sock.sh.x, sock.sh.y - 34);
-    ctx.rotate(this.haloTilt);
+    ctx.translate(j.chest.x, j.chest.y - 34);
+    ctx.rotate(this.haloSpring.value);
 
-    // Final Flame ring blaze behind halo!
     if (ff > 0.08) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const hGlow = ctx.createRadialGradient(0, 0, 32, 0, 0, 96);
-      hGlow.addColorStop(0, `rgba(255, 146, 36, ${ff * 0.55})`);
-      hGlow.addColorStop(0.65, `rgba(220, 48, 16, ${ff * 0.38})`);
-      hGlow.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = hGlow;
+      const hg = ctx.createRadialGradient(0, 0, 26, 0, 0, 82);
+      hg.addColorStop(0, `rgba(255, 146, 36, ${ff * 0.54})`);
+      hg.addColorStop(0.65, `rgba(220, 48, 16, ${ff * 0.36})`);
+      hg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = hg;
       ctx.beginPath();
-      ctx.arc(0, 0, 96, 0, Math.PI * 2);
+      ctx.arc(0, 0, 82, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
 
-    const metalGrad = ctx.createLinearGradient(-78, -68, 78, 68);
-    metalGrad.addColorStop(0, '#c89563');
-    metalGrad.addColorStop(0.42, '#8e5d3a');
-    metalGrad.addColorStop(0.78, '#543422');
-    metalGrad.addColorStop(1, '#2f1c14');
+    const metalGrad = ctx.createLinearGradient(-64, -56, 64, 56);
+    metalGrad.addColorStop(0, '#c28f5b');
+    metalGrad.addColorStop(0.45, '#865735');
+    metalGrad.addColorStop(0.82, '#4d2e1e');
+    metalGrad.addColorStop(1, '#281710');
 
-    // Extended horizontal crossbar carrying the outer temple bells (iconic silhouette!)
-    ctx.fillStyle = metalGrad;
-    ctx.strokeStyle = '#180d0a';
-    ctx.lineWidth = 2.6;
+    // Horizontal crossbar supporting the 2 temple bells
     ctx.beginPath();
-    ctx.moveTo(-98, -2);
-    ctx.lineTo(-42, -9);
-    ctx.lineTo(42, -9);
-    ctx.lineTo(98, -2);
-    ctx.lineTo(96, 6);
-    ctx.lineTo(-96, 6);
+    ctx.moveTo(-78, -2);
+    ctx.lineTo(-34, -7);
+    ctx.lineTo(34, -7);
+    ctx.lineTo(78, -2);
+    ctx.lineTo(76, 5);
+    ctx.lineTo(-76, 5);
     ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    fillWithInkTexture(ctx, metalGrad, '#140b09', 2.2, 0.55);
 
-    // Irregular tapered temple-wheel spikes (6 spokes + broken top!)
-    const spikeAngles = [-2.55, -2.02, -1.12, -0.58, 0.52, 2.62];
+    // 6 tapered radial spikes (broken upper-left / right splinters matching official art)
+    const spikeAngles = [-2.52, -1.96, -1.16, -0.58, 0.48, 2.66];
     spikeAngles.forEach((ang, idx) => {
-      const len = idx === 1 || idx === 2 ? 92 : 84;
+      const len = idx === 1 || idx === 2 ? 75 : 68;
       ctx.save();
       ctx.rotate(ang);
-      ctx.fillStyle = metalGrad;
       ctx.beginPath();
-      ctx.moveTo(38, -5);
-      ctx.lineTo(len, -2);
+      ctx.moveTo(30, -4.2);
+      ctx.lineTo(len, -1.6);
       ctx.lineTo(len + 6, 0);
-      ctx.lineTo(len, 2);
-      ctx.lineTo(38, 5);
+      ctx.lineTo(len, 1.6);
+      ctx.lineTo(30, 4.2);
       ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      fillWithInkTexture(ctx, metalGrad, '#140b09', 2.0, 0.5);
       ctx.restore();
     });
 
-    // Broken circular wheel outer & inner rings (jagged crack opening right at 12 o'clock!)
-    const drawBrokenArc = (r: number, w: number, a0: number, a1: number) => {
-      ctx.strokeStyle = '#150b09';
-      ctx.lineWidth = w + 5;
+    // Double broken ring (with irregular fractured ends near 12 o'clock)
+    const drawBrokenRing = (r: number, w: number, a0: number, a1: number) => {
+      ctx.strokeStyle = '#140a08';
+      ctx.lineWidth = w + 4.2;
       ctx.lineCap = 'butt';
       ctx.beginPath();
       ctx.arc(0, 0, r, a0, a1);
@@ -709,445 +598,457 @@ export class AshenKeeperController {
       ctx.arc(0, 0, r, a0, a1);
       ctx.stroke();
     };
-    drawBrokenArc(64, 8.5, 0.2, Math.PI * 0.88);
-    drawBrokenArc(64, 8.5, Math.PI * 1.04, Math.PI * 1.43); // broken left-top
-    drawBrokenArc(64, 8.5, -Math.PI * 0.41, -0.05);       // broken right-top
-    drawBrokenArc(44, 6, 0, Math.PI * 2);
+    drawBrokenRing(52, 7.2, 0.16, Math.PI * 0.89);
+    drawBrokenRing(52, 7.2, Math.PI * 1.03, Math.PI * 1.42);
+    drawBrokenRing(52, 7.2, -Math.PI * 0.41, -0.06);
+    drawBrokenRing(35, 5.2, 0, Math.PI * 2);
 
-    // Rivets around main ring
-    ctx.fillStyle = '#e6b882';
-    for (let i = 0; i < 6; i++) {
-      const a = spikeAngles[i];
+    // Jagged fractured tips around top break (makes the break look shattered, not clipped)
+    [-Math.PI * 0.58, -Math.PI * 0.41].forEach((a, idx) => {
+      const px = Math.cos(a) * 52;
+      const py = Math.sin(a) * 52;
+      ctx.fillStyle = '#5e3c26';
+      ctx.strokeStyle = '#140a08';
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.arc(Math.cos(a) * 64, Math.sin(a) * 64, 2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Four hanging bronze temple bells matching the hero illustration!
-    const bells: Array<{ x: number; y: number; s: number }> = [
-      { x: -90, y: 4, s: 1.0 },
-      { x: -72, y: 12, s: 0.82 },
-      { x: 72, y: 12, s: 0.82 },
-      { x: 90, y: 4, s: 1.0 },
-    ];
-    bells.forEach((b, idx) => {
-      ctx.save();
-      ctx.translate(b.x, b.y);
-      ctx.rotate(this.bellAngles[idx]);
-      ctx.scale(b.s, b.s);
-      ctx.strokeStyle = '#24140f';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(0, 20);
-      ctx.stroke();
-      const bg = ctx.createLinearGradient(-10, 20, 10, 42);
-      bg.addColorStop(0, '#d1a16b');
-      bg.addColorStop(0.55, '#8f603a');
-      bg.addColorStop(1, '#4c2e1c');
-      ctx.fillStyle = bg;
-      ctx.strokeStyle = '#180d0a';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(-10, 42);
-      ctx.quadraticCurveTo(-9, 21, 0, 19);
-      ctx.quadraticCurveTo(9, 21, 10, 42);
+      ctx.moveTo(px - 3, py - 3);
+      ctx.lineTo(px + (idx === 0 ? 5 : -5), py - 4);
+      ctx.lineTo(px + 2, py + 4);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#331d13';
+    });
+
+    // Rivets
+    ctx.fillStyle = '#e4b882';
+    spikeAngles.forEach((a) => {
       ctx.beginPath();
-      ctx.arc(0, 43, 3.2, 0, Math.PI * 2);
+      ctx.arc(Math.cos(a) * 52, Math.sin(a) * 52, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // TWO hanging weathered bronze temple bells (exact ashen_keeper.jpg count & placement!)
+    [-70, 70].forEach((bx, idx) => {
+      ctx.save();
+      ctx.translate(bx, 3);
+      ctx.rotate(this.bellSprings[idx].value);
+      ctx.strokeStyle = '#20120d';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, 17);
+      ctx.stroke();
+
+      const bg = ctx.createLinearGradient(-8, 17, 8, 36);
+      bg.addColorStop(0, '#cfa06b');
+      bg.addColorStop(0.55, '#8c5d37');
+      bg.addColorStop(1, '#472a19');
+      ctx.beginPath();
+      ctx.moveTo(-8.5, 36);
+      ctx.quadraticCurveTo(-7.5, 18, 0, 16);
+      ctx.quadraticCurveTo(7.5, 18, 8.5, 36);
+      ctx.closePath();
+      fillWithInkTexture(ctx, bg, '#160c09', 1.8, 0.45);
+      ctx.fillStyle = '#2e1810';
+      ctx.beginPath();
+      ctx.arc(0, 37, 2.6, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     });
 
-    // Extra halo flames when transforming into Final Flame!
-    if (ff > 0.15) {
-      drawFlameCluster(ctx, -46, -42, 0.56 * ff, -0.55, time + 1.1, 1.15);
-      drawFlameCluster(ctx, 48, -40, 0.54 * ff, 0.65, time + 2.4, 1.15);
-      drawFlameCluster(ctx, 0, -68, 0.64 * ff, 0.05, time + 0.5, 1.3);
+    if (ff > 0.14) {
+      drawLivingFlamePlume(ctx, -44, -28, 0.7 * ff, -0.62, time + 1.1, 1.25);
+      drawLivingFlamePlume(ctx, 46, -26, 0.68 * ff, 0.68, time + 2.4, 1.25);
+      drawLivingFlamePlume(ctx, 0, -54, 0.8 * ff, 0.04, time + 0.5, 1.38);
+      drawLivingFlamePlume(ctx, -28, -48, 0.58 * ff, -0.3, time + 3.0, 1.2);
     }
     ctx.restore();
 
-    // ===== LEG_SYSTEM (slender sinister black stickman legs floating/drifting!) =====
-    const legTrail = clamp(-this.vx * 0.14 * this.facing, -20, 20);
-    const lSway = Math.sin(time * 2.15) * 4;
-    const bKnee: Vec2 = { x: sock.hip.x - 16 + legTrail * 0.5, y: sock.hip.y + 38 + lSway * 0.5 };
-    const bFoot: Vec2 = { x: sock.hip.x - 24 + legTrail, y: sock.hip.y + 72 + lSway };
-    const fKnee: Vec2 = { x: sock.hip.x + 14 + legTrail * 0.45, y: sock.hip.y + 36 - lSway * 0.4 };
-    const fFoot: Vec2 = { x: sock.hip.x + 18 + legTrail * 0.9, y: sock.hip.y + 70 - lSway * 0.8 };
-    drawTwoBoneLimb(ctx, { x: sock.hip.x - 6, y: sock.hip.y }, bKnee, bFoot, 6.2, '#0e090b');
-    drawTwoBoneLimb(ctx, { x: sock.hip.x + 6, y: sock.hip.y }, fKnee, fFoot, 6.2, '#0e090b');
-    // Subtle pointed bare demon feet
-    ctx.fillStyle = '#0e090b';
-    ctx.beginPath();
-    ctx.ellipse(bFoot.x + 3, bFoot.y, 7, 3.2, 0.25, 0, Math.PI * 2);
-    ctx.ellipse(fFoot.x + 4, fFoot.y, 7, 3.2, 0.2, 0, Math.PI * 2);
-    ctx.fill();
+    // ===== LEG_SYSTEM (tall slender stick legs with arched demonic feet) =====
+    drawConnectedLimb(ctx, j.rHip, j.rKnee, j.rFoot, { upperWidth: 5.4, lowerWidth: 4.8, baseColor: '#0e090b' });
+    drawConnectedLimb(ctx, j.lHip, j.lKnee, j.lFoot, { upperWidth: 5.4, lowerWidth: 4.8, baseColor: '#0e090b' });
+    drawArticulatedFoot(ctx, j.rFoot, 0.16, 12, 5.5, '#0e090b');
+    drawArticulatedFoot(ctx, j.lFoot, 0.14, 12, 5.5, '#0e090b');
 
-    // ===== BODY: DEEPLY SHREDDED BACK ROBE & CLOTH FRAGMENTS (real spring-lag physics!) =====
-    const rSw = this.robeSway * 26;
-    const tSw = this.tabardSway * 30;
-    const robeBackGrad = ctx.createLinearGradient(-34, sock.sh.y, 38, sock.hip.y + 62);
-    robeBackGrad.addColorStop(0, '#442c29');
-    robeBackGrad.addColorStop(0.55, '#2b1b1a');
-    robeBackGrad.addColorStop(1, '#140c0d');
+    // ===== SHREDDED BACK ROBES WITH CROSS-HATCHED FOLDS =====
+    const rSw = this.robeSpring.value * 24;
+    const tSw = this.tabardSpring.value * 26;
+    const robeGrad = ctx.createLinearGradient(-26, j.chest.y, 28, j.hips.y + 62);
+    robeGrad.addColorStop(0, '#462e2b');
+    robeGrad.addColorStop(0.55, '#2b1b1b');
+    robeGrad.addColorStop(1, '#150c0d');
 
-    ctx.fillStyle = robeBackGrad;
-    ctx.strokeStyle = '#0e0809';
-    ctx.lineWidth = 2.6;
     ctx.beginPath();
-    ctx.moveTo(sock.sh.x - 20, sock.sh.y + 2);
-    ctx.lineTo(sock.sh.x + 20, sock.sh.y + 2);
-    ctx.lineTo(sock.hip.x + 30 + rSw * 0.45, sock.hip.y + 28);
-    ctx.lineTo(sock.hip.x + 42 + rSw * 0.72, sock.hip.y + 52);
-    ctx.lineTo(sock.hip.x + 22 + rSw * 0.48, sock.hip.y + 34);
-    ctx.lineTo(sock.hip.x + 18 + rSw * 0.65, sock.hip.y + 60);
-    ctx.lineTo(sock.hip.x + 2 + rSw * 0.35, sock.hip.y + 38);
-    ctx.lineTo(sock.hip.x - 10 + rSw * 0.6, sock.hip.y + 64);
-    ctx.lineTo(sock.hip.x - 22 + rSw * 0.4, sock.hip.y + 34);
-    ctx.lineTo(sock.hip.x - 38 + rSw * 0.8, sock.hip.y + 54);
-    ctx.lineTo(sock.hip.x - 28 + rSw * 0.4, sock.hip.y + 22);
+    ctx.moveTo(j.chest.x - 16, j.chest.y + 3);
+    ctx.lineTo(j.chest.x + 16, j.chest.y + 3);
+    ctx.lineTo(j.hips.x + 25 + rSw * 0.45, j.hips.y + 28);
+    ctx.lineTo(j.hips.x + 36 + rSw * 0.72, j.hips.y + 56);
+    ctx.lineTo(j.hips.x + 18 + rSw * 0.48, j.hips.y + 36);
+    ctx.lineTo(j.hips.x + 13 + rSw * 0.65, j.hips.y + 66);
+    ctx.lineTo(j.hips.x + 1 + rSw * 0.35, j.hips.y + 40);
+    ctx.lineTo(j.hips.x - 10 + rSw * 0.6, j.hips.y + 68);
+    ctx.lineTo(j.hips.x - 19 + rSw * 0.4, j.hips.y + 36);
+    ctx.lineTo(j.hips.x - 32 + rSw * 0.8, j.hips.y + 56);
+    ctx.lineTo(j.hips.x - 23 + rSw * 0.4, j.hips.y + 22);
     ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    fillWithInkTexture(ctx, robeGrad, '#0d0708', 2.3, 0.72);
 
-    // Inner robe fold shadow lines
-    ctx.strokeStyle = 'rgba(10, 4, 5, 0.55)';
-    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = 'rgba(10, 4, 5, 0.52)';
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(sock.sh.x - 8, sock.sh.y + 18);
-    ctx.quadraticCurveTo(sock.hip.x - 12, sock.hip.y + 12, sock.hip.x - 22 + rSw * 0.5, sock.hip.y + 42);
-    ctx.moveTo(sock.sh.x + 8, sock.sh.y + 18);
-    ctx.quadraticCurveTo(sock.hip.x + 12, sock.hip.y + 12, sock.hip.x + 26 + rSw * 0.5, sock.hip.y + 42);
+    ctx.moveTo(j.chest.x - 6, j.chest.y + 18);
+    ctx.quadraticCurveTo(j.hips.x - 9, j.hips.y + 12, j.hips.x - 18 + rSw * 0.5, j.hips.y + 44);
+    ctx.moveTo(j.chest.x + 6, j.chest.y + 18);
+    ctx.quadraticCurveTo(j.hips.x + 9, j.hips.y + 12, j.hips.x + 21 + rSw * 0.5, j.hips.y + 44);
     ctx.stroke();
 
-    // Final Flame glowing molten cracks along tattered hem!
     if (ff > 0.08) {
       ctx.save();
       ctx.strokeStyle = `rgba(255, 118, 32, ${ff * 0.9})`;
       ctx.shadowColor = '#ff5a1e';
-      ctx.shadowBlur = 12;
-      ctx.lineWidth = 2.2;
+      ctx.shadowBlur = 10;
+      ctx.lineWidth = 2.0;
       ctx.beginPath();
-      ctx.moveTo(sock.hip.x - 36 + rSw * 0.8, sock.hip.y + 52);
-      ctx.lineTo(sock.hip.x - 10 + rSw * 0.6, sock.hip.y + 62);
-      ctx.moveTo(sock.hip.x + 18 + rSw * 0.65, sock.hip.y + 58);
-      ctx.lineTo(sock.hip.x + 40 + rSw * 0.72, sock.hip.y + 50);
+      ctx.moveTo(j.hips.x - 30 + rSw * 0.8, j.hips.y + 54);
+      ctx.lineTo(j.hips.x - 10 + rSw * 0.6, j.hips.y + 66);
+      ctx.moveTo(j.hips.x + 13 + rSw * 0.65, j.hips.y + 64);
+      ctx.lineTo(j.hips.x + 34 + rSw * 0.72, j.hips.y + 54);
       ctx.stroke();
       ctx.restore();
     }
 
-    // ===== RIGHT ARM — CLAWED CASTING ARM + SHREDDED HANGING SLEEVE =====
-    drawTwoBoneLimb(ctx, { x: sock.sh.x - 16, y: sock.sh.y + 8 }, sock.clawElbow, sock.clawHand, 6.4, '#180d0d', '#dc4622');
+    // ===== RIGHT ARM (CASTING CLAWED ARM + HANGING SHREDDED SLEEVE) =====
+    drawConnectedLimb(ctx, j.rShoulder, j.rElbow, j.rHand, {
+      upperWidth: 5.4,
+      lowerWidth: 4.6,
+      baseColor: '#160b0b',
+      rimColor: 'rgba(255, 130, 82, 0.28)',
+    });
 
-    // Deeply tattered ash-brown sleeve hanging organically off the casting forearm!
-    ctx.fillStyle = '#472f2c';
-    ctx.strokeStyle = '#120a0b';
-    ctx.lineWidth = 2.2;
+    // Tattered dark-ash draped sleeve hanging organically under gravity from arm
     ctx.beginPath();
-    ctx.moveTo(sock.sh.x - 18, sock.sh.y + 2);
-    ctx.lineTo(sock.clawElbow.x - 4, sock.clawElbow.y - 6);
-    ctx.lineTo(sock.clawElbow.x - 12, sock.clawElbow.y + 24 + rSw * 0.25);
-    ctx.lineTo(sock.clawElbow.x - 2, sock.clawElbow.y + 12);
-    ctx.lineTo(sock.clawElbow.x - 28 + rSw * 0.35, sock.clawElbow.y + 38);
-    ctx.lineTo(sock.sh.x - 28 + rSw * 0.2, sock.sh.y + 30);
+    ctx.moveTo(j.rShoulder.x - 4, j.rShoulder.y - 2);
+    ctx.lineTo(j.rElbow.x, j.rElbow.y - 3);
+    ctx.lineTo(j.rElbow.x - 4 + rSw * 0.25, j.rElbow.y + 30);
+    ctx.lineTo(j.rElbow.x - 10, j.rElbow.y + 18);
+    ctx.lineTo(j.rElbow.x - 18 + rSw * 0.35, j.rElbow.y + 38);
+    ctx.lineTo(j.rShoulder.x - 15 + rSw * 0.2, j.rShoulder.y + 26);
     ctx.closePath();
+    fillWithInkTexture(ctx, '#432d2a', '#110809', 2.0, 0.65);
+
+    // Anatomical gaunt clawed hand (knuckle palm + opposable thumb + 4 crooked ember claws!)
+    ctx.save();
+    ctx.translate(j.rHand.x, j.rHand.y);
+    const clawDir = this.castThrust > 0.2 ? 0.15 : this.castRaise > 0.2 ? -0.95 : 1.72;
+    ctx.rotate(clawDir);
+    ctx.fillStyle = '#331110';
+    ctx.strokeStyle = '#120707';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(4, 0, 7, 4.5, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Organic curved elongated ember-red CLAWED HAND (4 graceful curved fingers matching Details panel!)
-    ctx.save();
-    ctx.translate(sock.clawHand.x, sock.clawHand.y);
-    const clawDir = this.castThrust > 0.2 ? 0.2 : this.castRaise > 0.2 ? -0.9 : 2.35;
-    ctx.rotate(clawDir);
-    ctx.fillStyle = '#421614';
-    ctx.strokeStyle = '#140808';
-    ctx.lineWidth = 1.8;
-    // Narrow gaunt palm
-    ctx.beginPath();
-    ctx.ellipse(6, 0, 10, 6.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    // 4 slender curving claws blending charcoal -> molten ember tips!
-    const clawAngles = [-0.58, -0.2, 0.18, 0.56];
-    const clawLens = [24, 30, 28, 22];
-    clawAngles.forEach((ca, idx) => {
-      const flex = Math.sin(time * 5.2 + idx) * 0.08 + this.castCharge * 0.24 - this.castThrust * 0.16;
-      const cg = ctx.createLinearGradient(8, 0, 8 + clawLens[idx], 0);
-      cg.addColorStop(0, '#5e1d16');
-      cg.addColorStop(0.55, '#c93a1e');
-      cg.addColorStop(1, ff > 0.3 || this.castCharge > 0.2 ? '#ffe082' : '#ff6b2c');
+    // Tighter sinister hooked digits (thumb + 4 curved claws)
+    const digits: Array<{ a: number; l1: number; l2: number; w: number }> = [
+      { a: -0.58, l1: 8, l2: 8, w: 1.9 },
+      { a: -0.22, l1: 11, l2: 12, w: 2.2 },
+      { a: 0.04, l1: 12, l2: 13, w: 2.3 },
+      { a: 0.28, l1: 11, l2: 11, w: 2.0 },
+      { a: 0.52, l1: 9, l2: 9, w: 1.8 },
+    ];
+    digits.forEach((dg, idx) => {
+      const flex = Math.sin(time * 4.8 + idx) * 0.08 + this.castCharge * 0.22 - this.castThrust * 0.18;
+      const kx = 8 + Math.cos(dg.a + flex * 0.5) * dg.l1;
+      const ky = Math.sin(dg.a + flex * 0.5) * dg.l1 * 0.85;
+      const tx = kx + Math.cos(dg.a + 0.38 + flex) * dg.l2;
+      const ty = ky + Math.sin(dg.a + 0.38 + flex) * dg.l2;
+      const cg = ctx.createLinearGradient(7, 0, tx, ty);
+      cg.addColorStop(0, '#3e1210');
+      cg.addColorStop(0.5, '#bf341b');
+      cg.addColorStop(1, ff > 0.3 || this.castCharge > 0.2 ? '#ffe285' : '#ff682a');
       ctx.strokeStyle = cg;
-      ctx.lineWidth = idx === 1 ? 3.2 : 2.6;
+      ctx.lineWidth = dg.w;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(10, Math.sin(ca) * 4);
-      ctx.quadraticCurveTo(
-        18 + Math.cos(ca) * 8,
-        Math.sin(ca) * 14,
-        14 + Math.cos(ca + flex) * clawLens[idx],
-        Math.sin(ca + flex) * clawLens[idx] * 0.85
-      );
+      ctx.moveTo(7, Math.sin(dg.a) * 3);
+      ctx.lineTo(kx, ky);
+      ctx.lineTo(tx, ty);
       ctx.stroke();
     });
 
-    // Swirling gathered molten fireball directly at clawed hand!
     if (this.castCharge > 0.04) {
-      const r = 14 + this.castCharge * 46;
+      const r = 12 + this.castCharge * 42;
       ctx.save();
       ctx.shadowColor = '#ff5a22';
-      ctx.shadowBlur = 42;
-      const og = ctx.createRadialGradient(22, 0, 3, 22, 0, r);
+      ctx.shadowBlur = 38;
+      const og = ctx.createRadialGradient(18, 0, 2, 18, 0, r);
       og.addColorStop(0, '#fffce0');
       og.addColorStop(0.32, '#ffae38');
       og.addColorStop(0.68, '#ff481a');
       og.addColorStop(1, 'rgba(140, 16, 8, 0)');
       ctx.fillStyle = og;
       ctx.beginPath();
-      ctx.arc(22, 0, r, 0, Math.PI * 2);
+      ctx.arc(18, 0, r, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = `rgba(255, 232, 160, ${0.4 + this.castCharge * 0.5})`;
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.arc(22, 0, r * 0.82, time * 9, time * 9 + Math.PI * 1.15);
-      ctx.stroke();
       ctx.restore();
     }
     ctx.restore();
 
-    // ===== GAUNT WAIST-CINCHED TORSO, X-WRAP, BELT & CRIMSON FRONT TABARD =====
-    const torsoGrad = ctx.createLinearGradient(sock.sh.x - 16, sock.sh.y, sock.hip.x + 16, sock.hip.y);
-    torsoGrad.addColorStop(0, '#5a3c36');
-    torsoGrad.addColorStop(1, '#31201f');
-    ctx.fillStyle = torsoGrad;
-    ctx.strokeStyle = '#120a0b';
-    ctx.lineWidth = 2.4;
+    // ===== CINCHED TORSO, X-WRAP, COWL, GOLD BELT & CRIMSON FRONT TABARD =====
+    const torsoGrad = ctx.createLinearGradient(j.chest.x - 14, j.chest.y, j.hips.x + 12, j.hips.y);
+    torsoGrad.addColorStop(0, '#553832');
+    torsoGrad.addColorStop(1, '#2b1b1a');
     ctx.beginPath();
-    ctx.moveTo(sock.sh.x - 18, sock.sh.y + 4);
-    ctx.lineTo(sock.sh.x + 18, sock.sh.y + 4);
-    ctx.lineTo(sock.hip.x + 12, sock.hip.y - 2);
-    ctx.lineTo(sock.hip.x - 12, sock.hip.y - 2);
+    ctx.moveTo(j.chest.x - 14, j.chest.y + 4);
+    ctx.lineTo(j.chest.x + 14, j.chest.y + 4);
+    ctx.lineTo(j.hips.x + 9.5, j.hips.y - 2);
+    ctx.lineTo(j.hips.x - 9.5, j.hips.y - 2);
     ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    fillWithInkTexture(ctx, torsoGrad, '#100809', 2.2, 0.65);
 
-    // Overlapping diagonal X-wrap bandages across chest
-    ctx.strokeStyle = '#6c4940';
-    ctx.lineWidth = 6.5;
+    // Crossed bandages (X-wrap)
+    ctx.strokeStyle = '#68463c';
+    ctx.lineWidth = 5.4;
     ctx.beginPath();
-    ctx.moveTo(sock.sh.x - 15, sock.sh.y + 8);
-    ctx.lineTo(sock.hip.x + 11, sock.hip.y - 4);
-    ctx.moveTo(sock.sh.x + 15, sock.sh.y + 8);
-    ctx.lineTo(sock.hip.x - 11, sock.hip.y - 4);
+    ctx.moveTo(j.chest.x - 12, j.chest.y + 8);
+    ctx.lineTo(j.hips.x + 8.5, j.hips.y - 3);
+    ctx.moveTo(j.chest.x + 12, j.chest.y + 8);
+    ctx.lineTo(j.hips.x - 8.5, j.hips.y - 3);
     ctx.stroke();
     ctx.strokeStyle = '#180f0c';
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.moveTo(sock.sh.x - 15, sock.sh.y + 5);
-    ctx.lineTo(sock.hip.x + 11, sock.hip.y - 7);
-    ctx.moveTo(sock.sh.x + 15, sock.sh.y + 5);
-    ctx.lineTo(sock.hip.x - 11, sock.hip.y - 7);
+    ctx.moveTo(j.chest.x - 12, j.chest.y + 5);
+    ctx.lineTo(j.hips.x + 8.5, j.hips.y - 6);
+    ctx.moveTo(j.chest.x + 12, j.chest.y + 5);
+    ctx.lineTo(j.hips.x - 8.5, j.hips.y - 6);
     ctx.stroke();
 
-    // Hooded cowl wrapping shoulders cleanly
-    ctx.fillStyle = '#4c3430';
-    ctx.strokeStyle = '#120a0b';
-    ctx.lineWidth = 2.4;
+    // Draped ragged cowl across collarbones
     ctx.beginPath();
-    ctx.moveTo(sock.sh.x - 24, sock.sh.y + 4);
-    ctx.quadraticCurveTo(sock.sh.x, sock.sh.y + 24, sock.sh.x + 24, sock.sh.y + 4);
-    ctx.lineTo(sock.sh.x + 18, sock.sh.y - 8);
-    ctx.lineTo(sock.sh.x - 18, sock.sh.y - 8);
+    ctx.moveTo(j.chest.x - 20, j.chest.y + 3);
+    ctx.quadraticCurveTo(j.chest.x, j.chest.y + 21, j.chest.x + 20, j.chest.y + 3);
+    ctx.lineTo(j.chest.x + 15, j.chest.y - 7);
+    ctx.lineTo(j.chest.x - 15, j.chest.y - 7);
     ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    fillWithInkTexture(ctx, '#47302c', '#100809', 2.2, 0.6);
 
-    // Tattered CRIMSON FRONT TABARD hanging strictly FROM BELOW THE WAIST BELT!
-    const tabGrad = ctx.createLinearGradient(sock.hip.x, sock.hip.y, sock.hip.x, sock.hip.y + 56);
+    // Crimson vertical tabard hanging from belt with glowing diamond rune
+    const tabGrad = ctx.createLinearGradient(j.hips.x, j.hips.y, j.hips.x, j.hips.y + 54);
     tabGrad.addColorStop(0, '#a33224');
-    tabGrad.addColorStop(0.65, '#78211a');
-    tabGrad.addColorStop(1, '#471210');
-    ctx.fillStyle = tabGrad;
-    ctx.strokeStyle = '#140909';
-    ctx.lineWidth = 2.2;
+    tabGrad.addColorStop(0.65, '#762019');
+    tabGrad.addColorStop(1, '#44110f');
     ctx.beginPath();
-    ctx.moveTo(sock.hip.x - 11, sock.hip.y + 2);
-    ctx.lineTo(sock.hip.x + 11, sock.hip.y + 2);
-    ctx.lineTo(sock.hip.x + 14 + tSw * 0.65, sock.hip.y + 38);
-    ctx.lineTo(sock.hip.x + 5 + tSw * 0.85, sock.hip.y + 50);
-    ctx.lineTo(sock.hip.x + tSw * 0.5, sock.hip.y + 42);
-    ctx.lineTo(sock.hip.x - 6 + tSw * 0.9, sock.hip.y + 56);
-    ctx.lineTo(sock.hip.x - 13 + tSw * 0.65, sock.hip.y + 36);
+    ctx.moveTo(j.hips.x - 9, j.hips.y + 2);
+    ctx.lineTo(j.hips.x + 9, j.hips.y + 2);
+    ctx.lineTo(j.hips.x + 12 + tSw * 0.62, j.hips.y + 38);
+    ctx.lineTo(j.hips.x + 4 + tSw * 0.8, j.hips.y + 50);
+    ctx.lineTo(j.hips.x + tSw * 0.5, j.hips.y + 42);
+    ctx.lineTo(j.hips.x - 5 + tSw * 0.85, j.hips.y + 56);
+    ctx.lineTo(j.hips.x - 11 + tSw * 0.6, j.hips.y + 36);
     ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    fillWithInkTexture(ctx, tabGrad, '#140909', 2.0, 0.5);
 
-    // Glowing hollow diamond sigil on crimson tabard!
     ctx.save();
     ctx.strokeStyle = ff > 0.2 ? '#ffe285' : '#ff9836';
     ctx.shadowColor = '#ff5a22';
-    ctx.shadowBlur = 10 * intensity;
-    ctx.lineWidth = 2.0;
+    ctx.shadowBlur = 9 * intensity;
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.moveTo(sock.hip.x + tSw * 0.42, sock.hip.y + 14);
-    ctx.lineTo(sock.hip.x + 5.5 + tSw * 0.42, sock.hip.y + 25);
-    ctx.lineTo(sock.hip.x + tSw * 0.42, sock.hip.y + 36);
-    ctx.lineTo(sock.hip.x - 5.5 + tSw * 0.42, sock.hip.y + 25);
+    ctx.moveTo(j.hips.x + tSw * 0.42, j.hips.y + 13);
+    ctx.lineTo(j.hips.x + 4.8 + tSw * 0.42, j.hips.y + 23);
+    ctx.lineTo(j.hips.x + tSw * 0.42, j.hips.y + 34);
+    ctx.lineTo(j.hips.x - 4.8 + tSw * 0.42, j.hips.y + 23);
     ctx.closePath();
     ctx.stroke();
     ctx.restore();
 
-    // Narrow cinched leather waist belt + antique circular bronze buckle (sits right AT the waist!)
+    // Cinched belt + circular gold/bronze waist ornament
     ctx.fillStyle = '#332018';
     ctx.strokeStyle = '#120a09';
-    ctx.lineWidth = 2;
-    ctx.fillRect(sock.hip.x - 14, sock.hip.y - 4, 28, 7.5);
-    ctx.strokeRect(sock.hip.x - 14, sock.hip.y - 4, 28, 7.5);
+    ctx.lineWidth = 1.8;
+    ctx.fillRect(j.hips.x - 11, j.hips.y - 3.5, 22, 6.8);
+    ctx.strokeRect(j.hips.x - 11, j.hips.y - 3.5, 22, 6.8);
     ctx.fillStyle = '#c49154';
     ctx.beginPath();
-    ctx.arc(sock.hip.x, sock.hip.y, 7.5, 0, Math.PI * 2);
+    ctx.arc(j.hips.x, j.hips.y, 6.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = '#3a2216';
     ctx.beginPath();
-    ctx.arc(sock.hip.x, sock.hip.y, 3.2, 0, Math.PI * 2);
+    ctx.arc(j.hips.x, j.hips.y, 2.7, 0, Math.PI * 2);
     ctx.fill();
 
-    // ===== LEFT ARM — LANTERN GRIP =====
-    drawTwoBoneLimb(ctx, { x: sock.sh.x + 16, y: sock.sh.y + 8 }, sock.lElbow, sock.lHand, 6.2, '#120b0c');
-    ctx.fillStyle = '#2a1210';
+    // ===== LEFT ARM (LANTERN GRIP) =====
+    drawConnectedLimb(ctx, j.lShoulder, j.lElbow, j.lHand, {
+      upperWidth: 5.4,
+      lowerWidth: 4.8,
+      baseColor: '#100a0b',
+    });
+    ctx.fillStyle = '#2d1412';
     ctx.beginPath();
-    ctx.arc(sock.lHand.x, sock.lHand.y, 5, 0, Math.PI * 2);
+    ctx.arc(j.lHand.x, j.lHand.y, 4.2, 0, Math.PI * 2);
     ctx.fill();
 
-    // ===== HEAD: NECK, IVORY SHADED SKULL, CRACKS, SIGIL, GLOWING EYES, ROARING SIDE FLAME =====
-    drawTwoBoneLimb(ctx, sock.sh, { x: sock.sh.x, y: sock.sh.y - 6 }, { x: sock.sh.x, y: sock.sh.y - 12 }, 6.4, '#120b0c');
+    // ===== NECK & SCULPTED SKULL MASK (proportional 21px radius!) =====
+    drawConnectedLimb(ctx, j.chest, j.neck, { x: j.neck.x, y: j.neck.y - 6 }, {
+      upperWidth: 5.4,
+      lowerWidth: 5.2,
+      baseColor: '#100a0b',
+    });
+
     ctx.save();
-    ctx.translate(sock.sh.x, sock.sh.y - 32);
+    ctx.translate(j.head.x, j.head.y);
 
-    // Multi-layered roaring flame curling organically off upper-right temple!
-    drawFlameCluster(ctx, 11, -18, 0.72 + ff * 0.25, 0.28, time, intensity);
+    // Un-outlined wispy fire rising from upper-right temple
+    drawLivingFlamePlume(ctx, 8, -14, 0.56 + ff * 0.24, 0.28, time, intensity);
 
-    // Pale bone-ivory shaded skull with warm orange fire-bounce rim!
-    const skGrad = ctx.createRadialGradient(-9, -8, 4, 0, 0, 30);
-    skGrad.addColorStop(0, '#f8efe4');
-    skGrad.addColorStop(0.68, '#dfd0c2');
-    skGrad.addColorStop(0.92, '#b09a88');
-    skGrad.addColorStop(1, '#e89862'); // warm firelight bounce rim
+    const skGrad = ctx.createRadialGradient(-6, -6, 3, 0, 0, 23);
+    skGrad.addColorStop(0, '#f5ebe0');
+    skGrad.addColorStop(0.65, '#dcd0c2');
+    skGrad.addColorStop(0.9, '#a6917e');
+    skGrad.addColorStop(1, '#e6945c');
     ctx.fillStyle = this.hitFlash > 0 ? '#fff5dc' : skGrad;
-    ctx.strokeStyle = '#160d0b';
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#150c0a';
+    ctx.lineWidth = 2.6;
     ctx.beginPath();
-    ctx.arc(0, 0, 27.5, 0, Math.PI * 2);
+    ctx.arc(0, 0, 21, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Branching hairline skull cracks
+    // Hairline mask cracks
     ctx.strokeStyle = 'rgba(48, 26, 20, 0.55)';
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.moveTo(12, -23);
-    ctx.lineTo(8, -12);
-    ctx.lineTo(14, -4);
-    ctx.moveTo(-16, 10);
-    ctx.lineTo(-10, 14);
+    ctx.moveTo(9, -17);
+    ctx.lineTo(6, -9);
+    ctx.lineTo(11, -3);
+    ctx.moveTo(-12, 8);
+    ctx.lineTo(-7, 11);
     ctx.stroke();
 
-    // Hollow crimson diamond forehead flame sigil (exact ashen_keeper.jpg!)
+    // Sunken eye-socket shading so skull looks menacing, not cute
+    ctx.fillStyle = 'rgba(40, 20, 16, 0.2)';
+    ctx.beginPath();
+    ctx.ellipse(-7.5, 3, 7.5, 4.5, 0.22, 0, Math.PI * 2);
+    ctx.ellipse(7.5, 3, 7.5, 4.5, -0.22, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Forehead crimson flame sigil
     ctx.save();
     ctx.strokeStyle = ff > 0.35 ? '#ffb838' : '#d6331e';
     ctx.shadowColor = '#ff381e';
-    ctx.shadowBlur = 10 * intensity;
-    ctx.lineWidth = 2.2;
+    ctx.shadowBlur = 9 * intensity;
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.moveTo(0, -23);
-    ctx.quadraticCurveTo(6.5, -13, 0, -5);
-    ctx.quadraticCurveTo(-6.5, -13, 0, -23);
+    ctx.moveTo(0, -17);
+    ctx.quadraticCurveTo(5, -10, 0, -4);
+    ctx.quadraticCurveTo(-5, -10, 0, -17);
     ctx.closePath();
     ctx.stroke();
     ctx.beginPath();
-    ctx.moveTo(0, -5);
+    ctx.moveTo(0, -4);
     ctx.lineTo(0, -1);
     ctx.stroke();
     ctx.restore();
 
-    // Sharp glowing red almond eyes (molten yellow-white core in Casting / Final Flame!)
-    ctx.fillStyle = '#1e0a09';
+    // Glowing almond demon eyes
+    ctx.fillStyle = '#1b0807';
     ctx.beginPath();
-    ctx.ellipse(-9.5, 4, 7.8, 4.8, 0.24, 0, Math.PI * 2);
-    ctx.ellipse(9.5, 4, 7.8, 4.8, -0.24, 0, Math.PI * 2);
+    ctx.ellipse(-7.4, 3, 6.2, 3.6, 0.25, 0, Math.PI * 2);
+    ctx.ellipse(7.4, 3, 6.2, 3.6, -0.25, 0, Math.PI * 2);
     ctx.fill();
     ctx.save();
     ctx.shadowColor = ff > 0.25 ? '#ffae38' : '#ff301a';
-    ctx.shadowBlur = 14 * intensity;
+    ctx.shadowBlur = 12 * intensity;
     ctx.fillStyle = ff > 0.45 ? '#ffe484' : '#ff4222';
     ctx.beginPath();
-    ctx.ellipse(-9.5, 4, 5.2, 3.0, 0.24, 0, Math.PI * 2);
-    ctx.ellipse(9.5, 4, 5.2, 3.0, -0.24, 0, Math.PI * 2);
+    ctx.ellipse(-7.4, 3, 4.2, 2.2, 0.25, 0, Math.PI * 2);
+    ctx.ellipse(7.4, 3, 4.2, 2.2, -0.25, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
-    // Mouth: stern grimace (opens slightly with glowing ember jaw in Final Flame!)
     if (ff > 0.45) {
       ctx.fillStyle = '#240b09';
       ctx.strokeStyle = '#ff6b28';
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.moveTo(-9, 15);
-      ctx.lineTo(-4, 19);
-      ctx.lineTo(0, 15);
-      ctx.lineTo(4, 19);
-      ctx.lineTo(9, 15);
+      ctx.moveTo(-7, 11.5);
+      ctx.lineTo(-3, 14.5);
+      ctx.lineTo(0, 11.5);
+      ctx.lineTo(3, 14.5);
+      ctx.lineTo(7, 11.5);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
     } else {
       ctx.strokeStyle = '#2a1612';
-      ctx.lineWidth = 2.2;
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.moveTo(-6, 16);
-      ctx.quadraticCurveTo(0, 12.5, 6, 16);
+      ctx.moveTo(-5, 12.5);
+      ctx.quadraticCurveTo(0, 9.8, 5, 12.5);
       ctx.stroke();
     }
     ctx.restore();
 
-    // Optional debug bone-hierarchy overlay for Test Lab!
     if (showBones) {
       ctx.save();
       ctx.strokeStyle = '#38bdf8';
       ctx.lineWidth = 1.5;
       ctx.setLineDash([4, 3]);
       ctx.beginPath();
-      ctx.moveTo(sock.hip.x, sock.hip.y);
-      ctx.lineTo(sock.sh.x, sock.sh.y);
-      ctx.lineTo(sock.sh.x, sock.sh.y - 32);
-      ctx.moveTo(sock.sh.x - 16, sock.sh.y + 8);
-      ctx.lineTo(sock.clawElbow.x, sock.clawElbow.y);
-      ctx.lineTo(sock.clawHand.x, sock.clawHand.y);
-      ctx.moveTo(sock.sh.x + 16, sock.sh.y + 8);
-      ctx.lineTo(sock.lElbow.x, sock.lElbow.y);
-      ctx.lineTo(sock.lHand.x, sock.lHand.y);
+      ctx.moveTo(j.hips.x, j.hips.y);
+      ctx.lineTo(j.spine.x, j.spine.y);
+      ctx.lineTo(j.chest.x, j.chest.y);
+      ctx.lineTo(j.head.x, j.head.y);
+      ctx.moveTo(j.rShoulder.x, j.rShoulder.y);
+      ctx.lineTo(j.rElbow.x, j.rElbow.y);
+      ctx.lineTo(j.rHand.x, j.rHand.y);
+      ctx.moveTo(j.lShoulder.x, j.lShoulder.y);
+      ctx.lineTo(j.lElbow.x, j.lElbow.y);
+      ctx.lineTo(j.lHand.x, j.lHand.y);
+      ctx.moveTo(j.lHip.x, j.lHip.y);
+      ctx.lineTo(j.lKnee.x, j.lKnee.y);
+      ctx.lineTo(j.lFoot.x, j.lFoot.y);
+      ctx.moveTo(j.rHip.x, j.rHip.y);
+      ctx.lineTo(j.rKnee.x, j.rKnee.y);
+      ctx.lineTo(j.rFoot.x, j.rFoot.y);
       ctx.stroke();
       ctx.setLineDash([]);
-      [sock.hip, sock.sh, sock.clawElbow, sock.clawHand, sock.lElbow, sock.lHand].forEach((pt) => {
+      [
+        j.hips,
+        j.spine,
+        j.chest,
+        j.head,
+        j.rShoulder,
+        j.rElbow,
+        j.rHand,
+        j.lShoulder,
+        j.lElbow,
+        j.lHand,
+        j.lKnee,
+        j.lFoot,
+        j.rKnee,
+        j.rFoot,
+      ].forEach((pt) => {
         ctx.fillStyle = '#38bdf8';
         ctx.beginPath();
-        ctx.arc(pt.x, pt.y, 4, 0, Math.PI * 2);
+        ctx.arc(pt.x, pt.y, 3.2, 0, Math.PI * 2);
         ctx.fill();
       });
       ctx.restore();
     }
 
-    ctx.restore(); // exit Keeper root transform
+    ctx.restore();
 
-    // ===== LANTERN_SYSTEM (WORLD SPACE: real multi-link Verlet chain + hexagonal ornate lantern!) =====
-    if (this.chain.length >= 2) {
+    // ===== LANTERN_SYSTEM (WORLD SPACE: 5-link Verlet chain + ornate hexagonal bronze lantern) =====
+    if (this.lanternChain.nodes.length >= 2) {
       ctx.save();
-      for (let i = 1; i < this.chain.length; i++) {
-        const a = this.chain[i - 1];
-        const b = this.chain[i];
+      const nodes = this.lanternChain.nodes;
+      for (let i = 1; i < nodes.length; i++) {
+        const a = nodes[i - 1];
+        const b = nodes[i];
         const ang = Math.atan2(b.y - a.y, b.x - a.x);
         const mx = (a.x + b.x) * 0.5;
         const my = (a.y + b.y) * 0.5;
@@ -1156,23 +1057,21 @@ export class AshenKeeperController {
         ctx.translate(mx, my);
         ctx.rotate(ang);
         ctx.strokeStyle = i % 2 === 0 ? '#5c4132' : '#2f1e18';
-        ctx.lineWidth = 2.6 * this.scale;
+        ctx.lineWidth = 2.4 * this.scale;
         ctx.beginPath();
-        ctx.ellipse(0, 0, Math.max(3, len), (i % 2 === 0 ? 3.2 : 1.7) * this.scale, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, Math.max(3, len), (i % 2 === 0 ? 3.0 : 1.6) * this.scale, 0, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
 
-      // Ornate hexagonal temple lantern hanging along final chain link tangent!
-      const prev = this.chain[this.chain.length - 2];
-      const tip = this.chain[this.chain.length - 1];
+      const prev = nodes[nodes.length - 2];
+      const tip = nodes[nodes.length - 1];
       const lAng = Math.atan2(tip.y - prev.y, tip.x - prev.x) - Math.PI * 0.5;
       ctx.translate(tip.x, tip.y);
       ctx.rotate(lAng * 0.72);
-      ctx.scale(this.scale, this.scale);
+      ctx.scale(this.scale * 0.9, this.scale * 0.9);
 
-      // Radiant warm lantern bloom
-      const glowR = (42 + Math.sin(time * 12) * 5) * intensity;
+      const glowR = (40 + Math.sin(time * 12) * 4) * intensity;
       const lGlow = ctx.createRadialGradient(0, 22, 3, 0, 22, glowR);
       lGlow.addColorStop(0, 'rgba(255, 246, 198, 0.9)');
       lGlow.addColorStop(0.38, 'rgba(255, 134, 34, 0.55)');
@@ -1182,60 +1081,55 @@ export class AshenKeeperController {
       ctx.arc(0, 22, glowR, 0, Math.PI * 2);
       ctx.fill();
 
-      // Domed bronze cap & loop
       ctx.fillStyle = '#4e3325';
       ctx.strokeStyle = '#140b09';
       ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.moveTo(-16, 10);
-      ctx.quadraticCurveTo(-12, -2, 0, -4);
-      ctx.quadraticCurveTo(12, -2, 16, 10);
+      ctx.moveTo(-15, 10);
+      ctx.quadraticCurveTo(-11, -2, 0, -4);
+      ctx.quadraticCurveTo(11, -2, 15, 10);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Glowing stained-amber glass body
-      const paneGrad = ctx.createLinearGradient(0, 10, 0, 42);
+      const paneGrad = ctx.createLinearGradient(0, 10, 0, 40);
       paneGrad.addColorStop(0, '#ffd45e');
       paneGrad.addColorStop(0.65, '#ff8e26');
       paneGrad.addColorStop(1, '#c93818');
       ctx.fillStyle = paneGrad;
       ctx.beginPath();
-      ctx.moveTo(-13, 10);
-      ctx.lineTo(13, 10);
-      ctx.lineTo(10, 40);
-      ctx.lineTo(-10, 40);
+      ctx.moveTo(-12, 10);
+      ctx.lineTo(12, 10);
+      ctx.lineTo(9.5, 38);
+      ctx.lineTo(-9.5, 38);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Flickering inner flame core
       const fT = Math.sin(time * 16) * 2.5;
       ctx.fillStyle = '#fffce0';
       ctx.beginPath();
-      ctx.moveTo(-5, 36);
-      ctx.quadraticCurveTo(0, 12 + fT, 5, 36);
+      ctx.moveTo(-4.5, 34);
+      ctx.quadraticCurveTo(0, 12 + fT, 4.5, 34);
       ctx.closePath();
       ctx.fill();
 
-      // Curved wrought-iron vertical cage ribs & bottom finial
       ctx.strokeStyle = '#24140e';
       ctx.lineWidth = 2.0;
       ctx.beginPath();
-      ctx.moveTo(-5, 10);
-      ctx.quadraticCurveTo(-6, 25, -4, 40);
-      ctx.moveTo(5, 10);
-      ctx.quadraticCurveTo(6, 25, 4, 40);
+      ctx.moveTo(-4.5, 10);
+      ctx.quadraticCurveTo(-5.5, 24, -3.8, 38);
+      ctx.moveTo(4.5, 10);
+      ctx.quadraticCurveTo(5.5, 24, 3.8, 38);
       ctx.stroke();
       ctx.fillStyle = '#4e3325';
       ctx.beginPath();
-      ctx.moveTo(-12, 40);
-      ctx.lineTo(12, 40);
-      ctx.lineTo(0, 52);
+      ctx.moveTo(-11, 38);
+      ctx.lineTo(11, 38);
+      ctx.lineTo(0, 49);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-
       ctx.restore();
     }
 

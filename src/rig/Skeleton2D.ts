@@ -1,0 +1,666 @@
+/**
+ * THE NINE GATES — Unified 2D Skeletal Animation, 2-Bone IK & Secondary Physics Engine
+ *
+ * Hierarchy:
+ *   Root -> Hips -> Spine -> Chest -> Neck -> Head
+ *   Chest -> L_Shoulder -> L_Elbow -> L_Wrist -> L_Hand (+ L_Socket)
+ *   Chest -> R_Shoulder -> R_Elbow -> R_Wrist -> R_Hand (+ R_Socket)
+ *   Hips -> L_Hip -> L_Knee -> L_Ankle -> L_Foot
+ *   Hips -> R_Hip -> R_Knee -> R_Ankle -> R_Foot
+ *   + Secondary Verlet chains for cloth strips, scarves, demon tails, lantern chains & accessories.
+ */
+
+export interface Vec2 {
+  x: number;
+  y: number;
+}
+
+export type RigAction =
+  | 'IDLE'
+  | 'WALK'
+  | 'RUN'
+  | 'TURN'
+  | 'JUMP'
+  | 'ATTACK'
+  | 'ATTACK_2'
+  | 'ATTACK_3'
+  | 'AIM'
+  | 'SLAM'
+  | 'BLOCK'
+  | 'PARRY'
+  | 'DODGE'
+  | 'HURT'
+  | 'STAGGER'
+  | 'DEAD';
+
+export interface SkeletonJoints {
+  root: Vec2;
+  hips: Vec2;
+  spine: Vec2;
+  chest: Vec2;
+  neck: Vec2;
+  head: Vec2;
+  headAngle: number;
+  chestAngle: number;
+  hipsAngle: number;
+
+  lShoulder: Vec2;
+  lElbow: Vec2;
+  lHand: Vec2;
+  lHandAngle: number;
+
+  rShoulder: Vec2;
+  rElbow: Vec2;
+  rHand: Vec2;
+  rHandAngle: number;
+
+  lHip: Vec2;
+  lKnee: Vec2;
+  lAnkle: Vec2;
+  lFootAngle: number;
+
+  rHip: Vec2;
+  rKnee: Vec2;
+  rAnkle: Vec2;
+  rFootAngle: number;
+}
+
+export interface LocomotionProfile {
+  strideLen: number;
+  stepHeight: number;
+  cycleRate: number;
+  bobAmp: number;
+  hipDrop: number;
+  forwardLean: number;
+  armSwing: number;
+  hunch: number;
+  baseStanceHalf: number;
+  upperLegLen: number;
+  lowerLegLen: number;
+  upperArmLen: number;
+  lowerArmLen: number;
+  torsoLen: number;
+  neckLen: number;
+}
+
+export const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
+export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+export const lerpV = (a: Vec2, b: Vec2, t: number): Vec2 => ({
+  x: lerp(a.x, b.x, t),
+  y: lerp(a.y, b.y, t),
+});
+export const distV = (a: Vec2, b: Vec2): number => Math.hypot(b.x - a.x, b.y - a.y);
+
+/**
+ * Analytical 2-Bone Inverse Kinematics solver.
+ * Guarantees limbs stay physically connected without rubbery stretching or popping.
+ * `bendDir`: +1 or -1 controls knee/elbow hinge orientation in local (+X = facing) space.
+ */
+export function solveTwoBoneIK(
+  root: Vec2,
+  target: Vec2,
+  len1: number,
+  len2: number,
+  bendDir: 1 | -1
+): { mid: Vec2; end: Vec2 } {
+  const dx = target.x - root.x;
+  const dy = target.y - root.y;
+  const maxReach = (len1 + len2) * 0.994;
+  const minReach = Math.abs(len1 - len2) + 0.5;
+  const rawDist = Math.hypot(dx, dy) || 0.001;
+  const d = clamp(rawDist, minReach, maxReach);
+
+  const dirX = dx / rawDist;
+  const dirY = dy / rawDist;
+  const clampedEnd: Vec2 =
+    rawDist > maxReach || rawDist < minReach
+      ? { x: root.x + dirX * d, y: root.y + dirY * d }
+      : { x: target.x, y: target.y };
+
+  const cosA = clamp((d * d + len1 * len1 - len2 * len2) / (2 * d * len1), -1, 1);
+  const baseAng = Math.atan2(dirY, dirX);
+  const ang1 = baseAng + bendDir * Math.acos(cosA);
+
+  return {
+    mid: {
+      x: root.x + Math.cos(ang1) * len1,
+      y: root.y + Math.sin(ang1) * len1,
+    },
+    end: clampedEnd,
+  };
+}
+
+/**
+ * Real Foot-Locking Locomotion Solver.
+ * Maintains world-space stance phase so planted feet lock cleanly onto the floor
+ * with zero sliding while the swing leg arches forward and plants with ankle articulation.
+ */
+export class FootLockSolver {
+  phase = 0; // 0..1 continuous gait phase (0..0.5 L stance / R swing, 0.5..1.0 R stance / L swing)
+  private blend = 0; // 0 = idle planted, 1 = full stride
+
+  update(dt: number, vx: number, facing: 1 | -1, profile: LocomotionProfile, running = false): void {
+    const absVx = Math.abs(vx);
+    const speedNorm = clamp(absVx / 160, 0, 1.35);
+    const moving = absVx > 8;
+    const rate = profile.cycleRate * (running ? 1.28 : 1.0) * (0.45 + 0.65 * speedNorm);
+    const moveDir = vx * facing >= 0 ? 1 : -1;
+
+    if (moving) {
+      this.blend = Math.min(1, this.blend + dt * 9);
+      this.phase = (this.phase + moveDir * rate * dt + 10) % 1;
+    } else {
+      this.blend = Math.max(0, this.blend - dt * 10);
+    }
+  }
+
+  sampleFeet(
+    profile: LocomotionProfile,
+    running = false
+  ): {
+    lFoot: Vec2;
+    rFoot: Vec2;
+    lPitch: number;
+    rPitch: number;
+    hipBob: number;
+    hipShiftX: number;
+    lean: number;
+    armSwing: number;
+  } {
+    const stride = profile.strideLen * (running ? 1.32 : 1.0) * this.blend;
+    const liftH = profile.stepHeight * (running ? 1.25 : 1.0) * this.blend;
+
+    // Evaluate one foot given half-cycle offset (0 for Left, 0.5 for Right)
+    const evalFoot = (p: number, idleX: number): { pos: Vec2; pitch: number; planted: boolean } => {
+      const cyc = (p + 1) % 1;
+      if (cyc < 0.5) {
+        // STANCE PHASE: foot planted firmly on ground (y = 0), sweeping linearly from +stride -> -stride
+        const u = cyc / 0.5;
+        const x = lerp(idleX + stride, idleX - stride, u);
+        // Subtle heel raise right before toe-off
+        const liftOff = u > 0.78 ? ((u - 0.78) / 0.22) : 0;
+        return {
+          pos: { x, y: -liftOff * 4 * this.blend },
+          pitch: liftOff * 0.38 * this.blend,
+          planted: true,
+        };
+      } else {
+        // SWING PHASE: foot lifts cleanly off ground, bends knee, swings forward to heel strike
+        const u = (cyc - 0.5) / 0.5;
+        const smoothU = u * u * (3 - 2 * u);
+        const x = lerp(idleX - stride, idleX + stride, smoothU);
+        const y = -Math.sin(u * Math.PI) * liftH;
+        const pitch = lerp(0.38, -0.26, u) * this.blend;
+        return { pos: { x, y }, pitch, planted: false };
+      }
+    };
+
+    const left = evalFoot(this.phase, -profile.baseStanceHalf * 0.55);
+    const right = evalFoot((this.phase + 0.5) % 1, profile.baseStanceHalf * 0.75);
+
+    // Weight shifts lower at mid-stance (double support dip), rises slightly on passing leg
+    const doubleSupportDip = Math.cos(this.phase * Math.PI * 4);
+    const hipBob = (-profile.bobAmp * (0.5 - 0.5 * doubleSupportDip)) * this.blend;
+    const armSwing = Math.sin(this.phase * Math.PI * 2) * profile.armSwing * this.blend;
+
+    return {
+      lFoot: left.pos,
+      rFoot: right.pos,
+      lPitch: left.pitch,
+      rPitch: right.pitch,
+      hipBob,
+      hipShiftX: Math.sin(this.phase * Math.PI * 2) * 3.5 * this.blend,
+      lean: profile.forwardLean * (running ? 1.35 : 0.85) * this.blend,
+      armSwing,
+    };
+  }
+}
+
+/**
+ * Multi-node Verlet Rope/Cloth/Chain Solver for belts, tails, scarves, cloaks & lantern chains.
+ * Produces smooth physical momentum & lag without bouncy rubber jitter.
+ */
+export class VerletChain {
+  nodes: Array<{ x: number; y: number; px: number; py: number }> = [];
+  readonly linkLen: number;
+  readonly gravity: number;
+  readonly damping: number;
+
+  constructor(count: number, linkLen: number, startX = 0, startY = 0, gravity = 920, damping = 0.92) {
+    this.linkLen = linkLen;
+    this.gravity = gravity;
+    this.damping = damping;
+    this.reset(count, startX, startY);
+  }
+
+  reset(count: number, startX: number, startY: number): void {
+    this.nodes = [];
+    for (let i = 0; i < count; i++) {
+      this.nodes.push({
+        x: startX,
+        y: startY + i * this.linkLen,
+        px: startX,
+        py: startY + i * this.linkLen,
+      });
+    }
+  }
+
+  impulseTip(ix: number, iy: number): void {
+    if (this.nodes.length < 2) return;
+    const n = this.nodes[this.nodes.length - 1];
+    n.px -= ix;
+    n.py -= iy;
+  }
+
+  update(dt: number, anchorX: number, anchorY: number, windX = 0): void {
+    const safeDt = Math.min(dt, 0.04);
+    if (safeDt <= 0 || this.nodes.length === 0) return;
+
+    // Teleport safety check so instant scene jumps never explode the chain
+    const dxAnchor = Math.abs(anchorX - this.nodes[0].x);
+    const dyAnchor = Math.abs(anchorY - this.nodes[0].y);
+    if (dxAnchor > 180 || dyAnchor > 180) {
+      this.reset(this.nodes.length, anchorX, anchorY);
+      return;
+    }
+
+    this.nodes[0].x = anchorX;
+    this.nodes[0].y = anchorY;
+    this.nodes[0].px = anchorX;
+    this.nodes[0].py = anchorY;
+
+    for (let i = 1; i < this.nodes.length; i++) {
+      const n = this.nodes[i];
+      const vx = clamp((n.x - n.px) * this.damping, -28, 28);
+      const vy = clamp((n.y - n.py) * this.damping, -28, 28);
+      n.px = n.x;
+      n.py = n.y;
+      n.x += vx + windX * safeDt * safeDt;
+      n.y += vy + this.gravity * safeDt * safeDt;
+    }
+
+    for (let iter = 0; iter < 5; iter++) {
+      this.nodes[0].x = anchorX;
+      this.nodes[0].y = anchorY;
+      for (let i = 1; i < this.nodes.length; i++) {
+        const a = this.nodes[i - 1];
+        const b = this.nodes[i];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const d = Math.hypot(dx, dy) || 0.001;
+        const diff = (d - this.linkLen) / d;
+        if (i === 1) {
+          b.x -= dx * diff;
+          b.y -= dy * diff;
+        } else {
+          a.x += dx * diff * 0.3;
+          a.y += dy * diff * 0.3;
+          b.x -= dx * diff * 0.7;
+          b.y -= dy * diff * 0.7;
+        }
+      }
+    }
+  }
+}
+
+/** Damped spring-damper for weapons, robes, halos & bells */
+export class SpringValue {
+  value = 0;
+  vel = 0;
+
+  impulse(dv: number): void {
+    this.vel += dv;
+  }
+
+  update(dt: number, target: number, stiffness = 36, damping = 5.2, limit = 1.2): number {
+    const safeDt = Math.min(dt, 0.04);
+    const force = (target - this.value) * stiffness - this.vel * damping;
+    this.vel += force * safeDt;
+    this.value = clamp(this.value + this.vel * safeDt, -limit, limit);
+    return this.value;
+  }
+}
+
+// =========================================================================
+// ILLUSTRATED 2D ART RENDERING PRIMITIVES (UNIFIED INK & PAPER GRAIN STYLE)
+// =========================================================================
+
+let cachedInkPattern: CanvasPattern | null = null;
+export function getInkGrainPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
+  if (cachedInkPattern) return cachedInkPattern;
+  if (typeof document === 'undefined') return null;
+  const off = document.createElement('canvas');
+  off.width = 48;
+  off.height = 48;
+  const octx = off.getContext('2d');
+  if (!octx) return null;
+  // Subtle organic dark-fantasy cross-hatch & cloth weave texture
+  octx.clearRect(0, 0, 48, 48);
+  octx.strokeStyle = 'rgba(12, 8, 8, 0.14)';
+  octx.lineWidth = 1;
+  for (let i = -48; i < 96; i += 8) {
+    octx.beginPath();
+    octx.moveTo(i, 0);
+    octx.lineTo(i + 24, 48);
+    octx.stroke();
+  }
+  octx.fillStyle = 'rgba(255, 240, 220, 0.045)';
+  for (let y = 2; y < 48; y += 6) {
+    for (let x = (y * 7) % 6; x < 48; x += 6) {
+      octx.fillRect(x, y, 1.5, 1.5);
+    }
+  }
+  cachedInkPattern = ctx.createPattern(off, 'repeat');
+  return cachedInkPattern;
+}
+
+export interface LimbRenderStyle {
+  baseColor?: string;
+  outlineColor?: string;
+  rimColor?: string;
+  upperWidth: number;
+  lowerWidth: number;
+  wrapColor?: string;
+  wrapRange?: [number, number];
+  bootColor?: string;
+  furTrimColor?: string;
+  ironBracerColor?: string;
+  ironCuff?: boolean;
+  wristCordColor?: string;
+  flamingAnkle?: boolean;
+  time?: number;
+}
+
+/**
+ * Draws an anatomically connected two-bone limb (Upper + Joint Cap + Forearm/Shin + Wraps/Boots)
+ * with consistent hand-inked dark-fantasy shading and warm rim highlight.
+ */
+export function drawConnectedLimb(
+  ctx: CanvasRenderingContext2D,
+  root: Vec2,
+  mid: Vec2,
+  end: Vec2,
+  style: LimbRenderStyle
+): void {
+  const base = style.baseColor ?? '#120e10';
+  const rim = style.rimColor ?? 'rgba(255, 218, 178, 0.18)';
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Subtle dark-ink outer edge for clean figure separation
+  if (style.outlineColor) {
+    ctx.strokeStyle = style.outlineColor;
+    ctx.lineWidth = style.upperWidth + 2.2;
+    ctx.beginPath();
+    ctx.moveTo(root.x, root.y);
+    ctx.lineTo(mid.x, mid.y);
+    ctx.stroke();
+    ctx.lineWidth = style.lowerWidth + 2.2;
+    ctx.beginPath();
+    ctx.moveTo(mid.x, mid.y);
+    ctx.lineTo(end.x, end.y);
+    ctx.stroke();
+  }
+
+  // Upper segment (shoulder->elbow or hip->knee)
+  ctx.strokeStyle = base;
+  ctx.lineWidth = style.upperWidth;
+  ctx.beginPath();
+  ctx.moveTo(root.x, root.y);
+  ctx.lineTo(mid.x, mid.y);
+  ctx.stroke();
+
+  // Joint articulation cap so bends never crease oddly
+  ctx.fillStyle = base;
+  ctx.beginPath();
+  ctx.arc(mid.x, mid.y, (style.upperWidth + style.lowerWidth) * 0.27, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Lower segment (elbow->wrist or knee->ankle)
+  ctx.lineWidth = style.lowerWidth;
+  ctx.beginPath();
+  ctx.moveTo(mid.x, mid.y);
+  ctx.lineTo(end.x, end.y);
+  ctx.stroke();
+
+  // Subtle warm torchlight rim highlight along top/front ink edge
+  ctx.strokeStyle = rim;
+  ctx.lineWidth = Math.max(1.0, style.upperWidth * 0.22);
+  ctx.beginPath();
+  ctx.moveTo(root.x - 1, root.y - 1);
+  ctx.lineTo(mid.x - 1, mid.y - 1);
+  ctx.lineTo(end.x - 1, end.y - 1);
+  ctx.stroke();
+
+  // Optional cloth wrap (Trainer forearms, Demon Scout shins/wrists)
+  if (style.wrapColor) {
+    const [t0, t1] = style.wrapRange ?? [0.32, 0.86];
+    const p0 = lerpV(mid, end, t0);
+    const p1 = lerpV(mid, end, t1);
+    ctx.strokeStyle = '#18110c';
+    ctx.lineWidth = style.lowerWidth + 4.4;
+    ctx.beginPath();
+    ctx.moveTo(p0.x, p0.y);
+    ctx.lineTo(p1.x, p1.y);
+    ctx.stroke();
+
+    ctx.strokeStyle = style.wrapColor;
+    ctx.lineWidth = style.lowerWidth + 2.2;
+    ctx.beginPath();
+    ctx.moveTo(p0.x, p0.y);
+    ctx.lineTo(p1.x, p1.y);
+    ctx.stroke();
+
+    // Crisscross wrap creases
+    ctx.strokeStyle = 'rgba(22, 14, 10, 0.55)';
+    ctx.lineWidth = 1.3;
+    const dx = end.x - mid.x;
+    const dy = end.y - mid.y;
+    const nx = -dy / (Math.hypot(dx, dy) || 1);
+    const ny = dx / (Math.hypot(dx, dy) || 1);
+    const hw = style.lowerWidth * 0.65;
+    for (let u = t0 + 0.1; u < t1; u += 0.16) {
+      const m = lerpV(mid, end, u);
+      ctx.beginPath();
+      ctx.moveTo(m.x - nx * hw, m.y - ny * hw);
+      ctx.lineTo(m.x + nx * hw, m.y + ny * hw);
+      ctx.stroke();
+    }
+  }
+
+  // Optional iron forearm bracer (Recruit B / Demon Guard)
+  if (style.ironBracerColor) {
+    const p0 = lerpV(mid, end, 0.3);
+    const p1 = lerpV(mid, end, 0.84);
+    ctx.strokeStyle = '#14171c';
+    ctx.lineWidth = style.lowerWidth + 5.6;
+    ctx.beginPath();
+    ctx.moveTo(p0.x, p0.y);
+    ctx.lineTo(p1.x, p1.y);
+    ctx.stroke();
+    ctx.strokeStyle = style.ironBracerColor;
+    ctx.lineWidth = style.lowerWidth + 3.0;
+    ctx.beginPath();
+    ctx.moveTo(p0.x, p0.y);
+    ctx.lineTo(p1.x, p1.y);
+    ctx.stroke();
+  }
+
+  // Optional leather/fur boot (Demon Spearman)
+  if (style.bootColor) {
+    const p0 = lerpV(mid, end, 0.38);
+    ctx.strokeStyle = '#16100b';
+    ctx.lineWidth = style.lowerWidth + 4.8;
+    ctx.beginPath();
+    ctx.moveTo(p0.x, p0.y);
+    ctx.lineTo(end.x, end.y - 1);
+    ctx.stroke();
+    ctx.strokeStyle = style.bootColor;
+    ctx.lineWidth = style.lowerWidth + 2.4;
+    ctx.beginPath();
+    ctx.moveTo(p0.x, p0.y);
+    ctx.lineTo(end.x, end.y - 1);
+    ctx.stroke();
+
+    if (style.furTrimColor) {
+      ctx.fillStyle = style.furTrimColor;
+      ctx.strokeStyle = '#18100b';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(p0.x, p0.y, style.lowerWidth * 0.95, style.lowerWidth * 0.52, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  // Spiked iron ankle cuff (Demon Guard)
+  if (style.ironCuff) {
+    const cp = lerpV(mid, end, 0.78);
+    ctx.fillStyle = '#5e6672';
+    ctx.strokeStyle = '#111419';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.ellipse(cp.x, cp.y, style.lowerWidth * 0.88, style.lowerWidth * 0.55, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Little iron spike
+    ctx.fillStyle = '#9aa3af';
+    ctx.beginPath();
+    ctx.moveTo(cp.x - style.lowerWidth * 0.85, cp.y - 2);
+    ctx.lineTo(cp.x - style.lowerWidth * 1.45, cp.y);
+    ctx.lineTo(cp.x - style.lowerWidth * 0.85, cp.y + 2);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Protagonist's sacred orange wrist cord
+  if (style.wristCordColor) {
+    const wp = lerpV(mid, end, 0.84);
+    ctx.strokeStyle = style.wristCordColor;
+    ctx.lineWidth = style.lowerWidth + 2.5;
+    ctx.beginPath();
+    ctx.moveTo(wp.x - 1, wp.y - 1);
+    ctx.lineTo(end.x, end.y);
+    ctx.stroke();
+  }
+
+  // Blazing fire around ankle/foot (Demon Archer)
+  if (style.flamingAnkle) {
+    const t = style.time ?? 0;
+    const f1 = Math.sin(t * 16 + end.x * 0.14) * 3.5;
+    ctx.save();
+    ctx.shadowColor = '#ff6a22';
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = '#ff7824';
+    ctx.beginPath();
+    ctx.moveTo(end.x - 8, end.y);
+    ctx.quadraticCurveTo(end.x - 11, end.y - 17 + f1, end.x - 1, end.y - 26 + f1);
+    ctx.quadraticCurveTo(end.x + 11, end.y - 16 - f1 * 0.6, end.x + 9, end.y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ffe284';
+    ctx.beginPath();
+    ctx.moveTo(end.x - 4, end.y);
+    ctx.quadraticCurveTo(end.x, end.y - 14 + f1 * 0.5, end.x + 4, end.y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+/** Articulated planted boot/foot silhouette with proper ankle rotation */
+export function drawArticulatedFoot(
+  ctx: CanvasRenderingContext2D,
+  ankle: Vec2,
+  pitch: number,
+  length: number,
+  height: number,
+  color = '#0f0c0e'
+): void {
+  ctx.save();
+  ctx.translate(ankle.x, ankle.y);
+  ctx.rotate(pitch);
+  ctx.fillStyle = color;
+  ctx.strokeStyle = '#090708';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(-length * 0.28, -height * 0.55);
+  ctx.quadraticCurveTo(length * 0.15, -height * 0.8, length * 0.82, -height * 0.12);
+  ctx.quadraticCurveTo(length * 0.92, height * 0.3, length * 0.68, height * 0.35);
+  ctx.lineTo(-length * 0.3, height * 0.35);
+  ctx.quadraticCurveTo(-length * 0.42, height * 0.05, -length * 0.28, -height * 0.55);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Fills shape with base gradient + subtle paper/cloth ink hatching */
+export function fillWithInkTexture(
+  ctx: CanvasRenderingContext2D,
+  fill: string | CanvasGradient,
+  stroke = '#130e0c',
+  lineWidth = 2.4,
+  grainAlpha = 0.6
+): void {
+  ctx.fillStyle = fill;
+  ctx.fill();
+  const pat = getInkGrainPattern(ctx);
+  if (pat) {
+    ctx.save();
+    ctx.globalAlpha = grainAlpha;
+    ctx.fillStyle = pat;
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = lineWidth;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+}
+
+/** Draws a Verlet-simulated flexible ribbon/tail/chain strip */
+export function drawVerletRibbon(
+  ctx: CanvasRenderingContext2D,
+  chain: VerletChain,
+  startW: number,
+  endW: number,
+  fill: string,
+  stroke = '#120c0a'
+): void {
+  if (chain.nodes.length < 2) return;
+  const pts = chain.nodes;
+  const leftPts: Vec2[] = [];
+  const rightPts: Vec2[] = [];
+
+  for (let i = 0; i < pts.length; i++) {
+    const prev = pts[Math.max(0, i - 1)];
+    const next = pts[Math.min(pts.length - 1, i + 1)];
+    const dx = next.x - prev.x;
+    const dy = next.y - prev.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const nx = -dy / d;
+    const ny = dx / d;
+    const w = lerp(startW, endW, i / (pts.length - 1)) * 0.5;
+    leftPts.push({ x: pts[i].x + nx * w, y: pts[i].y + ny * w });
+    rightPts.push({ x: pts[i].x - nx * w, y: pts[i].y - ny * w });
+  }
+
+  ctx.save();
+  ctx.fillStyle = fill;
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 1.9;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(leftPts[0].x, leftPts[0].y);
+  for (let i = 1; i < leftPts.length; i++) ctx.lineTo(leftPts[i].x, leftPts[i].y);
+  for (let i = rightPts.length - 1; i >= 0; i--) ctx.lineTo(rightPts[i].x, rightPts[i].y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}

@@ -19,7 +19,6 @@ import {
   drawConnectedLimb,
   drawSculptedHand,
   drawVerletRibbon,
-  getMaterialPattern,
   lerp,
   solveTwoBoneIK,
 } from './Skeleton2D';
@@ -133,6 +132,7 @@ export interface DemonRenderOpts {
   flash?: number;
   alpha?: number;
   showBones?: boolean;
+  fast?: boolean;
 }
 
 export class DemonCharacterRig {
@@ -208,6 +208,7 @@ export class DemonCharacterRig {
       flash = 0,
       alpha = 1,
       showBones = false,
+      fast = false,
     } = opts;
 
     const p = this.profile;
@@ -438,14 +439,8 @@ export class DemonCharacterRig {
     const turnScale = this.turnTimer > 0 ? 1 - Math.sin((this.turnTimer / 0.22) * Math.PI) * 0.22 : 1;
     ctx.scale(facing * this.scale * turnScale, this.scale);
 
-    if (telegraph) {
-      ctx.shadowColor =
-        telegraph === 'THRUST' ? '#38bdf8' : telegraph === 'SLAM' ? '#ff3b24' : '#ff7b39';
-      ctx.shadowBlur = 16;
-    }
-    if (flash > 0) {
-      ctx.shadowColor = '#fff6cc';
-      ctx.shadowBlur = 20;
+    if (telegraph || flash > 0) {
+      ctx.globalAlpha = alpha;
     }
 
     // Heavy anatomical musculature per demon archetype (ZERO generic stick limbs!)
@@ -479,7 +474,7 @@ export class DemonCharacterRig {
       furTrimColor: this.role === 'spearman' ? '#b39570' : undefined,
       kneeGuardColor: this.role === 'guard' ? '#5c6470' : undefined,
       ironCuff: this.role === 'guard',
-      flamingAnkle: this.role === 'archer',
+      flamingAnkle: !fast && this.role === 'archer',
       time,
     });
     drawArticulatedFoot(
@@ -499,18 +494,18 @@ export class DemonCharacterRig {
       upperColor: this.role === 'archer' ? '#2e2523' : fleshBase,
       lowerColor: fleshBase,
       highlightColor: fleshHi,
-      textureKind: 'leather',
+      textureKind: fast ? undefined : 'leather',
       wrapColor: this.role === 'scout' || this.role === 'alpha_scout' ? '#7b634a' : undefined,
       ironBracerColor: this.role === 'guard' ? '#646d7a' : undefined,
     });
 
     if (this.role !== 'archer') {
-      this.drawPrimaryWeapon(ctx, rArmIK.end, weaponAngle + this.weaponSpring.value * 0.25, time);
+      this.drawPrimaryWeapon(ctx, rArmIK.end, weaponAngle + this.weaponSpring.value * 0.25, time, fast);
     }
     drawSculptedHand(ctx, rArmIK.end, weaponAngle, this.role === 'guard' ? 5.6 : 4.2, true, dClawCol);
 
     // 3. Torso / Armor / Ribs
-    this.drawDemonTorso(ctx, hipX, hipY, chestX, chestY, time);
+    this.drawDemonTorso(ctx, hipX, hipY, chestX, chestY, time, fast);
 
     // 4. Front Leg & Foot
     drawConnectedLimb(ctx, rHip, rLegIK.mid, rLegIK.end, {
@@ -519,13 +514,13 @@ export class DemonCharacterRig {
       upperColor: this.role === 'spearman' || this.role === 'archer' ? clothCol : fleshBase,
       lowerColor: fleshBase,
       highlightColor: fleshHi,
-      textureKind: this.role === 'guard' ? 'bone' : 'leather',
+      textureKind: fast ? undefined : this.role === 'guard' ? 'bone' : 'leather',
       wrapColor: this.role === 'scout' || this.role === 'alpha_scout' ? '#7b634a' : undefined,
       bootColor: this.role === 'spearman' ? '#785a40' : undefined,
       furTrimColor: this.role === 'spearman' ? '#bda07b' : undefined,
       kneeGuardColor: this.role === 'guard' ? '#6c7582' : undefined,
       ironCuff: this.role === 'guard',
-      flamingAnkle: this.role === 'archer',
+      flamingAnkle: !fast && this.role === 'archer',
       time,
     });
     drawArticulatedFoot(
@@ -555,7 +550,7 @@ export class DemonCharacterRig {
       upperColor: this.role === 'archer' ? '#2e2523' : fleshBase,
       lowerColor: fleshBase,
       highlightColor: fleshHi,
-      textureKind: 'leather',
+      textureKind: fast ? undefined : 'leather',
       wrapColor: this.role === 'scout' || this.role === 'alpha_scout' ? '#7b634a' : undefined,
       ironBracerColor: this.role === 'guard' ? '#646d7a' : undefined,
     });
@@ -574,8 +569,6 @@ export class DemonCharacterRig {
       if (actionProg > 0.42 && actionProg < 0.78) {
         ctx.save();
         ctx.strokeStyle = action === 'SLAM' ? '#ff7b39' : this.role === 'spearman' ? '#7dd3fc' : '#f5d076';
-        ctx.shadowColor = ctx.strokeStyle;
-        ctx.shadowBlur = 14;
         ctx.lineWidth = action === 'SLAM' ? 12 : 7.5;
         ctx.lineCap = 'round';
         ctx.beginPath();
@@ -592,8 +585,6 @@ export class DemonCharacterRig {
     if (action === 'BLOCK') {
       ctx.save();
       ctx.strokeStyle = '#93c5fd';
-      ctx.shadowColor = '#60a5fa';
-      ctx.shadowBlur = 14;
       ctx.lineWidth = 4;
       ctx.beginPath();
       ctx.arc(lArmIK.end.x + 12, lArmIK.end.y, 32, -0.95, 0.95);
@@ -667,7 +658,8 @@ export class DemonCharacterRig {
     hy: number,
     cx: number,
     cy: number,
-    time: number
+    time: number,
+    fast = false
   ): void {
     const midX = (cx + hx) * 0.5;
     const midY = (cy + hy) * 0.5;
@@ -697,7 +689,7 @@ export class DemonCharacterRig {
     drawCachedPart(ctx, part, midX, midY + 3, tilt, 1.08, 1.2);
 
     // Extra animated flame wisp on Archer's quiver arrows
-    if (this.role === 'archer') {
+    if (this.role === 'archer' && !fast) {
       webglFire.drawFirePlume(ctx, cx - 18, cy + 4, 24, 34, time + 1.2, -0.15, 0.9, 2.3);
     }
   }
@@ -746,8 +738,6 @@ export class DemonCharacterRig {
       [-1, 1].forEach((side) => {
         const bx = side < 0 ? -4 : 6;
         ctx.save();
-        ctx.shadowColor = '#ff5a22';
-        ctx.shadowBlur = 14;
         const hg = ctx.createLinearGradient(bx, -r + 4, bx + side * 14, -r - 20);
         hg.addColorStop(0, '#c22e14');
         hg.addColorStop(0.55, '#ff7b28');
@@ -767,8 +757,6 @@ export class DemonCharacterRig {
 
       // Fierce golden-orange flame eyes staring from the shadowed hood!
       ctx.save();
-      ctx.shadowColor = '#ff8c26';
-      ctx.shadowBlur = 14;
       ctx.fillStyle = '#ff9836';
       ctx.beginPath();
       ctx.ellipse(3, 0, 4.5, 2.8, 0.28, 0, Math.PI * 2);
@@ -784,26 +772,16 @@ export class DemonCharacterRig {
       return;
     }
 
-    // Sculpted semi-realistic pale bone skull with subtle bone-grain patina & orbital hollow!
-    ctx.fillStyle = '#eee4d7';
+    // Sculpted semi-realistic pale bone skull with 3D shading (zero expensive per-frame clip mask)
+    const skGrad = ctx.createRadialGradient(r * 0.25, -r * 0.25, 2, -r * 0.1, 0, r * 1.15);
+    skGrad.addColorStop(0, '#f4ece2');
+    skGrad.addColorStop(0.65, '#dfd3c4');
+    skGrad.addColorStop(1, '#a99582');
+    ctx.fillStyle = skGrad;
     ctx.strokeStyle = '#140d0a';
     ctx.lineWidth = 2.6;
     traceOrganicHead(ctx, 0, 0, r * (this.role === 'guard' ? 1.06 : 0.96), r * 1.02, this.role === 'guard' ? 0.9 : 0.78);
     ctx.fill();
-    ctx.save();
-    ctx.clip();
-    const bPat = getMaterialPattern(ctx, 'bone');
-    if (bPat) {
-      ctx.globalAlpha = 0.28;
-      ctx.fillStyle = bPat;
-      ctx.fillRect(-r - 4, -r - 4, r * 2 + 8, r * 2 + 8);
-      ctx.globalAlpha = 1;
-    }
-    ctx.fillStyle = 'rgba(122, 102, 86, 0.34)';
-    ctx.beginPath();
-    ctx.ellipse(-r * 0.55, r * 0.1, r * 0.65, r * 1.06, 0.1, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
     ctx.stroke();
 
     // Sweeping outward crescent bull/demon horns (NEVER straight rabbit ears!)
@@ -836,11 +814,6 @@ export class DemonCharacterRig {
       ctx.arc(0, -1.5, r + 2.2, Math.PI * 1.02, -0.02, false);
       ctx.closePath();
       ctx.fill();
-      ctx.save();
-      ctx.clip();
-      ctx.fillStyle = 'rgba(18, 22, 30, 0.36)';
-      ctx.fillRect(-r - 4, -r - 6, r, r + 8);
-      ctx.restore();
       ctx.stroke();
 
       ctx.fillStyle = '#4c535f';
@@ -868,8 +841,6 @@ export class DemonCharacterRig {
     ctx.ellipse(11, 1.5, 4.6, 2.8, -0.25, 0, Math.PI * 2);
     ctx.fill();
     ctx.save();
-    ctx.shadowColor = '#ff2e1a';
-    ctx.shadowBlur = 10;
     ctx.fillStyle = '#ff3b22';
     ctx.beginPath();
     ctx.ellipse(3, 1.5, 3.0, 1.8, 0.25, 0, Math.PI * 2);
@@ -907,7 +878,7 @@ export class DemonCharacterRig {
     ctx.restore();
   }
 
-  private drawPrimaryWeapon(ctx: CanvasRenderingContext2D, hand: Vec2, angle: number, time: number): void {
+  private drawPrimaryWeapon(ctx: CanvasRenderingContext2D, hand: Vec2, angle: number, time: number, fast = false): void {
     ctx.save();
     ctx.translate(hand.x, hand.y);
     ctx.rotate(angle);
@@ -951,7 +922,14 @@ export class DemonCharacterRig {
       ctx.strokeRect(-38, -4, 108, 8);
 
       // Volumetric GLSL flame atop iron morningstar orb
-      webglFire.drawFirePlume(ctx, 74, -8, 28, 42, time, -0.1, 1.05, 5.1);
+      if (!fast) {
+        webglFire.drawFirePlume(ctx, 74, -8, 28, 42, time, -0.1, 1.05, 5.1);
+      } else {
+        ctx.fillStyle = '#ff7b28';
+        ctx.beginPath();
+        ctx.arc(74, -18, 7, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       const og = ctx.createRadialGradient(72, -4, 2, 74, 0, 18);
       og.addColorStop(0, '#9ba3af');
@@ -1088,8 +1066,6 @@ export class DemonCharacterRig {
       ctx.stroke();
 
       ctx.save();
-      ctx.shadowColor = '#ff6a22';
-      ctx.shadowBlur = 12;
       ctx.fillStyle = '#fff0a8';
       ctx.beginPath();
       ctx.moveTo(tipX - 5, tipY - 4);

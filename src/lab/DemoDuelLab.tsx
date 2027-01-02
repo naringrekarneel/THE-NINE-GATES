@@ -249,13 +249,13 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
     // Responsive full-viewport canvas sizing (crisp HiDPI backing store)
     let viewW = Math.max(1, container.clientWidth || window.innerWidth);
     let viewH = Math.max(1, container.clientHeight || window.innerHeight);
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
 
     const resizeCanvas = () => {
       const rect = container.getBoundingClientRect();
       viewW = Math.max(1, rect.width || window.innerWidth);
       viewH = Math.max(1, rect.height || window.innerHeight);
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const nextW = Math.max(1, Math.round(viewW * dpr));
       const nextH = Math.max(1, Math.round(viewH * dpr));
       if (canvas.width !== nextW || canvas.height !== nextH) {
@@ -1101,8 +1101,12 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
       const shakeX = shakeTime > 0 ? (Math.random() * 2 - 1) * shakeMag : 0;
       const shakeY = shakeTime > 0 ? (Math.random() * 2 - 1) * shakeMag : 0;
 
-      // Layer 1: Full-viewport cover backdrop so extreme ultrawide / portrait devices never show black gaps
-      if (arenaBg.complete && arenaBg.naturalWidth > 0) {
+      // Layer 1: Full-viewport cover backdrop only when viewport extends outside logical frame
+      if (
+        arenaBg.complete &&
+        arenaBg.naturalWidth > 0 &&
+        (worldOffsetX > 1 || worldOffsetY > 1 || worldOffsetY + worldH < viewH - 1)
+      ) {
         const bgAspect = arenaBg.naturalWidth / arenaBg.naturalHeight;
         let bgDrawW = viewW;
         let bgDrawH = viewW / bgAspect;
@@ -1114,11 +1118,8 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
         const bgY = (viewH - bgDrawH) * 0.5;
         ctx.save();
         ctx.drawImage(arenaBg, bgX, bgY, bgDrawW, bgDrawH);
-        // Subtle atmospheric darkening when extended outside the crisp arena frame
-        if (worldOffsetX > 1 || worldOffsetY > 1 || worldOffsetY + worldH < viewH - 1) {
-          ctx.fillStyle = 'rgba(9, 11, 16, 0.52)';
-          ctx.fillRect(0, 0, viewW, viewH);
-        }
+        ctx.fillStyle = 'rgba(9, 11, 16, 0.52)';
+        ctx.fillRect(0, 0, viewW, viewH);
         ctx.restore();
       }
 
@@ -1229,8 +1230,6 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
           const glintHot = teleNorm > 0.62;
           ctx.strokeStyle = glintHot ? '#fff8d6' : '#f5d076';
           ctx.lineWidth = glintHot ? 4 : 2.5;
-          ctx.shadowColor = '#ffbe44';
-          ctx.shadowBlur = glintHot ? 28 : 16;
           ctx.beginPath();
           ctx.arc(sx, sy, ringR, 0, Math.PI * 2);
           ctx.stroke();
@@ -1259,8 +1258,6 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
           ctx.fillText(`PARRY · ${blockLbl}`, sx, sy - 34);
         } else if (tAction === 'LOW_SWEEP') {
           // UNBLOCKABLE: Crimson-orange diamond warning (breaks guard -> JUMP!)
-          ctx.shadowColor = '#ff4b2b';
-          ctx.shadowBlur = 22;
           ctx.fillStyle = teleNorm > 0.6 ? '#ff3b24' : '#ff7b39';
           ctx.beginPath();
           ctx.moveTo(sx, sy - 18);
@@ -1293,8 +1290,6 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
           ctx.setLineDash([]);
 
           const dodgeLbl = formatBinding(bindingsRef.current.dodge, true).toUpperCase();
-          ctx.shadowColor = '#38bdf8';
-          ctx.shadowBlur = 18;
           ctx.font = '700 13px "Cinzel", Georgia, serif';
           ctx.textAlign = 'center';
           ctx.fillStyle = '#090b10';
@@ -1320,8 +1315,6 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
         ctx.lineCap = 'round';
         if (tTrailKind === 'HIGH') {
           ctx.strokeStyle = '#f5d076';
-          ctx.shadowColor = '#f5d076';
-          ctx.shadowBlur = 16;
           ctx.lineWidth = 10;
           ctx.beginPath();
           ctx.moveTo(seg.baseX, seg.baseY);
@@ -1329,8 +1322,6 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
           ctx.stroke();
         } else if (tTrailKind === 'LOW') {
           ctx.strokeStyle = '#ff7b39';
-          ctx.shadowColor = '#ff7b39';
-          ctx.shadowBlur = 18;
           ctx.lineWidth = 11;
           ctx.beginPath();
           ctx.moveTo(seg.baseX, seg.baseY);
@@ -1338,8 +1329,6 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
           ctx.stroke();
         } else if (tTrailKind === 'THRUST') {
           ctx.strokeStyle = '#e2e8f0';
-          ctx.shadowColor = '#7dd3fc';
-          ctx.shadowBlur = 16;
           ctx.lineWidth = 10;
           ctx.beginPath();
           ctx.moveTo(seg.baseX, seg.baseY);
@@ -1370,8 +1359,6 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
         ctx.scale(pFacing, 1);
         ctx.globalAlpha = pSlashAlpha;
         ctx.strokeStyle = '#e2e8f0';
-        ctx.shadowColor = '#f5d076';
-        ctx.shadowBlur = 12;
         ctx.lineWidth = pSlashKind === 'atk3' ? 17 : 12;
         ctx.lineCap = 'round';
         ctx.beginPath();
@@ -1441,7 +1428,7 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
       }
 
       hudEmit += rawDt;
-      if (hudEmit > 0.06) {
+      if (hudEmit > 0.14) {
         hudEmit = 0;
         setHud({
           playerHp: pHp,
@@ -1510,7 +1497,7 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
             <button
               type="button"
               onClick={onReplayCutscene}
-              className="border border-[#f5d076]/45 bg-[#090b10]/75 px-2 py-1 font-display text-[9px] uppercase tracking-[0.14em] text-[#f5d076] backdrop-blur-[2px] hover:bg-[#f5d076]/15 sm:px-2.5 sm:text-[10px] sm:tracking-[0.16em]"
+              className="border border-[#f5d076]/45 bg-[#090b10]/88 px-2 py-1 font-display text-[9px] uppercase tracking-[0.14em] text-[#f5d076] hover:bg-[#f5d076]/15 sm:px-2.5 sm:text-[10px] sm:tracking-[0.16em]"
             >
               Replay Cutscene
             </button>
@@ -1519,13 +1506,13 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
             <>
               <a
                 href="./?lab=combat"
-                className="border border-[#f5d076]/45 bg-[#090b10]/75 px-2 py-1 font-display text-[9px] uppercase tracking-[0.14em] text-[#f5d076] backdrop-blur-[2px] hover:bg-[#f5d076]/15 sm:px-2.5 sm:text-[10px]"
+                className="border border-[#f5d076]/45 bg-[#090b10]/88 px-2 py-1 font-display text-[9px] uppercase tracking-[0.14em] text-[#f5d076] hover:bg-[#f5d076]/15 sm:px-2.5 sm:text-[10px]"
               >
                 Prot Lab
               </a>
               <a
                 href="./?lab=trainer"
-                className="border border-[#7ea2cf]/45 bg-[#090b10]/75 px-2 py-1 font-display text-[9px] uppercase tracking-[0.14em] text-[#b9d4f5] backdrop-blur-[2px] hover:bg-[#1b2940] sm:px-2.5 sm:text-[10px]"
+                className="border border-[#7ea2cf]/45 bg-[#090b10]/88 px-2 py-1 font-display text-[9px] uppercase tracking-[0.14em] text-[#b9d4f5] hover:bg-[#1b2940] sm:px-2.5 sm:text-[10px]"
               >
                 Trainer Lab
               </a>
@@ -1534,21 +1521,21 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
           <button
             type="button"
             onClick={() => setShowKeys(true)}
-            className="border border-[#38bdf8]/55 bg-[#091521]/80 px-2 py-1 font-display text-[9px] uppercase tracking-[0.14em] text-[#7dd3fc] backdrop-blur-[2px] hover:bg-[#17283b] sm:px-2.5 sm:text-[10px]"
+            className="border border-[#38bdf8]/55 bg-[#091521]/90 px-2 py-1 font-display text-[9px] uppercase tracking-[0.14em] text-[#7dd3fc] hover:bg-[#17283b] sm:px-2.5 sm:text-[10px]"
           >
             Keys
           </button>
           <button
             type="button"
             onClick={() => setShowTutorial(true)}
-            className="border border-[#f5d076]/55 bg-[#090b10]/75 px-2 py-1 font-display text-[9px] uppercase tracking-[0.14em] text-[#f5d076] backdrop-blur-[2px] hover:bg-[#f5d076]/15 sm:px-2.5 sm:text-[10px]"
+            className="border border-[#f5d076]/55 bg-[#090b10]/88 px-2 py-1 font-display text-[9px] uppercase tracking-[0.14em] text-[#f5d076] hover:bg-[#f5d076]/15 sm:px-2.5 sm:text-[10px]"
           >
             ? Guide
           </button>
           <button
             type="button"
             onClick={() => restartRef.current(hud.outcome === 'VICTORY')}
-            className="border border-[#ff7b39]/65 bg-[#2a1813]/85 px-2.5 py-1 font-display text-[9px] uppercase tracking-[0.14em] text-[#ffc4a3] backdrop-blur-[2px] hover:bg-[#3d2119] sm:px-3 sm:text-[10px]"
+            className="border border-[#ff7b39]/65 bg-[#2a1813]/92 px-2.5 py-1 font-display text-[9px] uppercase tracking-[0.14em] text-[#ffc4a3] hover:bg-[#3d2119] sm:px-3 sm:text-[10px]"
           >
             {hud.outcome === 'VICTORY'
               ? `Replay (${formatBinding(bindings.restart, true)})`
@@ -1557,7 +1544,7 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
           <button
             type="button"
             onClick={() => setMuted((m) => !m)}
-            className="border border-[#33405b] bg-[#0f1420]/80 px-2 py-1 font-display text-[9px] uppercase tracking-[0.14em] text-[#b9c2d6] backdrop-blur-[2px] sm:px-2.5 sm:text-[10px]"
+            className="border border-[#33405b] bg-[#0f1420]/90 px-2 py-1 font-display text-[9px] uppercase tracking-[0.14em] text-[#b9c2d6] sm:px-2.5 sm:text-[10px]"
           >
             {muted ? 'Muted' : 'Audio'}
           </button>
@@ -1565,7 +1552,7 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
       </div>
 
       {/* Top-Left Player Vitality & Stamina */}
-      <div className="pointer-events-none absolute left-3 top-[58px] z-10 flex flex-col gap-1 border border-[#2d3852]/85 bg-[#0a0808]/78 px-2.5 py-2 backdrop-blur-[2px] sm:left-5 sm:top-16 sm:gap-1.5 sm:px-3.5 sm:py-2.5">
+      <div className="pointer-events-none absolute left-3 top-[58px] z-10 flex flex-col gap-1 border border-[#2d3852]/85 bg-[#0a0808]/90 px-2.5 py-2 sm:left-5 sm:top-16 sm:gap-1.5 sm:px-3.5 sm:py-2.5">
         <div className="flex items-center gap-1 sm:gap-1.5">
           {Array.from({ length: hud.playerMaxHp }, (_, i) => (
             <span
@@ -1628,7 +1615,7 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
       </div>
 
       {/* Top-Right Current Round Single Task Card (5 Separate Rounds, Saved Progress!) */}
-      <div className="pointer-events-auto absolute right-3 top-[58px] z-10 w-56 border border-[#f5d076]/45 bg-[#0b090a]/84 p-2.5 backdrop-blur-[2px] sm:right-5 sm:top-16 sm:w-72 sm:p-3.5">
+      <div className="pointer-events-auto absolute right-3 top-[58px] z-10 w-56 border border-[#f5d076]/45 bg-[#0b090a]/90 p-2.5 sm:right-5 sm:top-16 sm:w-72 sm:p-3.5">
         <div className="mb-1.5 flex items-center justify-between gap-2 border-b border-[#2c2520] pb-1">
           <span className="font-display text-[9px] uppercase tracking-[0.22em] text-[#f5d076] sm:text-[10px] sm:tracking-[0.26em]">
             Round {activeRound.number} / {ROUNDS.length} · {activeRound.title}
@@ -1725,7 +1712,7 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
 
         {/* Fight Tutorial Popup (pauses duel until dismissed!) */}
         {showTutorial && (
-          <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#05070c]/84 p-4 backdrop-blur-[3px] animate-fade-in-slow">
+          <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#05070c]/88 p-4 animate-fade-in-slow">
             <div className="relative max-h-[96%] w-full max-w-3xl overflow-y-auto border border-[#f5d076]/55 bg-[#0c0f18]/97 p-5 shadow-[0_28px_80px_rgba(0,0,0,0.95)] sm:p-6">
               <div className="mb-4 flex items-start justify-between gap-4 border-b border-[#253047] pb-3">
                 <div>
@@ -1851,7 +1838,7 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
 
         {/* In-Duel Key Mapping Modal (pauses cleanly!) */}
         {showKeys && (
-          <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#05070c]/86 p-4 backdrop-blur-[3px] animate-fade-in-slow">
+          <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#05070c]/90 p-4 animate-fade-in-slow">
             <div className="w-full max-w-2xl border border-[#f5d076]/55 bg-[#0c0f18]/98 p-6 shadow-[0_28px_80px_rgba(0,0,0,0.95)]">
               <div className="mb-4 flex items-center justify-between border-b border-[#253047] pb-3">
                 <div>
@@ -1877,7 +1864,7 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
 
         {/* Round Clear / Victory / Defeat Overlay */}
         {hud.outcome === 'ROUND_CLEAR' && (
-          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#06080d]/82 px-6 text-center backdrop-blur-[2px] animate-fade-in-slow">
+          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#06080d]/88 px-6 text-center animate-fade-in-slow">
             <span className="font-display text-xs uppercase tracking-[0.36em] text-[#f5d076]">
               Round {activeRound.number} Complete · Saved
             </span>
@@ -1914,7 +1901,7 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
         )}
 
         {(hud.outcome === 'VICTORY' || hud.outcome === 'DEFEAT') && (
-          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#06080d]/82 px-6 text-center backdrop-blur-[2px] animate-fade-in-slow">
+          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#06080d]/88 px-6 text-center animate-fade-in-slow">
             <span className="font-display text-xs uppercase tracking-[0.36em] text-[#f5d076]/85">
               {hud.outcome === 'VICTORY'
                 ? 'All 5 Rounds Cleared'
@@ -1978,14 +1965,14 @@ export const DemoDuelLab: React.FC<DemoDuelLabProps> = ({
           <button
             type="button"
             onClick={onBackToMenu}
-            className="pointer-events-auto border border-[#33405b] bg-[#090b10]/75 px-2.5 py-0.5 text-[9px] text-[#b9c2d6] backdrop-blur-[2px] hover:border-[#f5d076]/60 hover:text-[#f5d076] sm:py-1 sm:text-[10px]"
+            className="pointer-events-auto border border-[#33405b] bg-[#090b10]/88 px-2.5 py-0.5 text-[9px] text-[#b9c2d6] hover:border-[#f5d076]/60 hover:text-[#f5d076] sm:py-1 sm:text-[10px]"
           >
             ← Main Menu
           </button>
         ) : (
           <a
             href="./"
-            className="pointer-events-auto border border-[#33405b] bg-[#090b10]/75 px-2.5 py-0.5 text-[9px] text-[#b9c2d6] backdrop-blur-[2px] hover:border-[#f5d076]/60 hover:text-[#f5d076] sm:py-1 sm:text-[10px]"
+            className="pointer-events-auto border border-[#33405b] bg-[#090b10]/88 px-2.5 py-0.5 text-[9px] text-[#b9c2d6] hover:border-[#f5d076]/60 hover:text-[#f5d076] sm:py-1 sm:text-[10px]"
           >
             ← Main Game
           </a>

@@ -388,13 +388,13 @@ export const CourtyardBattleDemo: React.FC<CourtyardBattleDemoProps> = ({
 
     let viewW = Math.max(1, container.clientWidth || window.innerWidth);
     let viewH = Math.max(1, container.clientHeight || window.innerHeight);
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
 
     const resizeCanvas = () => {
       const rect = container.getBoundingClientRect();
       viewW = Math.max(1, rect.width || window.innerWidth);
       viewH = Math.max(1, rect.height || window.innerHeight);
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const nw = Math.max(1, Math.round(viewW * dpr));
       const nh = Math.max(1, Math.round(viewH * dpr));
       if (canvas.width !== nw || canvas.height !== nh) {
@@ -406,8 +406,21 @@ export const CourtyardBattleDemo: React.FC<CourtyardBattleDemoProps> = ({
     const ro = new ResizeObserver(resizeCanvas);
     ro.observe(container);
 
-    // Load exact illustrated arena backdrop
+    // Load exact illustrated arena backdrop & pre-bake tinted 1280x680 bitmap ONCE
     const arenaBg = new Image();
+    let tintedBg: HTMLCanvasElement | null = null;
+    arenaBg.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = CANVAS_W;
+      c.height = CANVAS_H;
+      const bctx = c.getContext('2d');
+      if (bctx) {
+        bctx.drawImage(arenaBg, 0, 0, CANVAS_W, CANVAS_H);
+        bctx.fillStyle = 'rgba(42, 14, 10, 0.24)';
+        bctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+        tintedBg = c;
+      }
+    };
     arenaBg.src = './assets/training-arena.webp';
 
     // All 9 reconstructed living 2D skeletal rigs (ZERO flat photo cutouts!)
@@ -427,6 +440,11 @@ export const CourtyardBattleDemo: React.FC<CourtyardBattleDemoProps> = ({
       { type: 'scout', x: 1168, y: 526, phaseOffset: 4.0 },
     ];
     const farDemonRigs = farUnits.map((fu) => new DemonCharacterRig(fu.type, 0.84));
+    const farArmyCanvas = document.createElement('canvas');
+    farArmyCanvas.width = 580;
+    farArmyCanvas.height = 360;
+    const farArmyCtx = farArmyCanvas.getContext('2d');
+    let farArmyTimer = 99;
     let waveRig: DemonCharacterRig | null = null;
     let combatEnemyRig: DemonCharacterRig | null = null;
 
@@ -1170,20 +1188,42 @@ export const CourtyardBattleDemo: React.FC<CourtyardBattleDemoProps> = ({
           waveUnit.dead ? 'DEAD' : 'RUN'
         );
       }
-      farUnits.forEach((fu, i) => {
-        const speed = fu.type === 'guard' ? 28 : 42;
-        const patrolVel = phase === 'OUTRO' ? 68 : Math.cos(elapsed * 0.7 + fu.phaseOffset) * speed;
-        const patrolPos = fu.x + (phase === 'OUTRO' ? retreatShift : Math.sin(elapsed * 0.7 + fu.phaseOffset) * 18);
-        farDemonRigs[i].update(
-          dt,
-          elapsed + i * 0.6,
-          patrolPos,
-          fu.y,
-          phase === 'OUTRO' ? 68 : patrolVel,
-          phase === 'OUTRO' ? 1 : -1,
-          Math.abs(patrolVel) > 10 ? 'WALK' : 'IDLE'
-        );
-      });
+      farArmyTimer += dt;
+      if (farArmyTimer >= 0.065 || phase === 'OUTRO') {
+        const farDt = Math.max(dt, farArmyTimer);
+        farArmyTimer = 0;
+        farUnits.forEach((fu, i) => {
+          const speed = fu.type === 'guard' ? 28 : 42;
+          const patrolVel = phase === 'OUTRO' ? 68 : Math.cos(elapsed * 0.7 + fu.phaseOffset) * speed;
+          const patrolPos = fu.x + Math.sin(elapsed * 0.7 + fu.phaseOffset) * 18;
+          farDemonRigs[i].update(
+            farDt,
+            elapsed + i * 0.6,
+            patrolPos,
+            fu.y,
+            phase === 'OUTRO' ? 68 : patrolVel,
+            phase === 'OUTRO' ? 1 : -1,
+            Math.abs(patrolVel) > 10 ? 'WALK' : 'IDLE'
+          );
+        });
+        if (farArmyCtx) {
+          farArmyCtx.clearRect(0, 0, 580, 360);
+          farArmyCtx.save();
+          farArmyCtx.translate(-720, -220);
+          farUnits.forEach((fu, i) => {
+            const patrolVel = phase === 'OUTRO' ? 68 : Math.cos(elapsed * 0.7 + fu.phaseOffset) * 35;
+            farDemonRigs[i].render({
+              ctx: farArmyCtx,
+              time: elapsed + i * 0.9,
+              action: Math.abs(patrolVel) > 10 ? 'WALK' : 'IDLE',
+              facing: phase === 'OUTRO' ? 1 : -1,
+              alpha: 1,
+              fast: true,
+            });
+          });
+          farArmyCtx.restore();
+        }
+      }
 
       if (crater.active) {
         crater.age += dt;
@@ -2017,7 +2057,11 @@ export const CourtyardBattleDemo: React.FC<CourtyardBattleDemoProps> = ({
       const sx = shakeTime > 0 ? (Math.random() * 2 - 1) * shakeMag : 0;
       const sy = shakeTime > 0 ? (Math.random() * 2 - 1) * shakeMag : 0;
 
-      if (arenaBg.complete && arenaBg.naturalWidth > 0) {
+      if (
+        arenaBg.complete &&
+        arenaBg.naturalWidth > 0 &&
+        (worldOffsetX > 1 || worldOffsetY > 1 || worldOffsetY + worldH < viewH - 1)
+      ) {
         const bgAspect = arenaBg.naturalWidth / arenaBg.naturalHeight;
         let bgW = viewW;
         let bgH = viewW / bgAspect;
@@ -2026,45 +2070,35 @@ export const CourtyardBattleDemo: React.FC<CourtyardBattleDemoProps> = ({
           bgW = viewH * bgAspect;
         }
         ctx.drawImage(arenaBg, (viewW - bgW) * 0.5, (viewH - bgH) * 0.5, bgW, bgH);
-        if (worldOffsetX > 1 || worldOffsetY > 1 || worldOffsetY + worldH < viewH - 1) {
-          ctx.fillStyle = 'rgba(9, 11, 16, 0.55)';
-          ctx.fillRect(0, 0, viewW, viewH);
-        }
+        ctx.fillStyle = 'rgba(9, 11, 16, 0.55)';
+        ctx.fillRect(0, 0, viewW, viewH);
       }
 
       ctx.save();
       ctx.translate(worldOffsetX + (sx + camPanX) * worldScale, worldOffsetY + sy * worldScale);
       ctx.scale(worldScale, worldScale);
 
-      if (arenaBg.complete && arenaBg.naturalWidth > 0) {
+      if (tintedBg) {
+        ctx.drawImage(tintedBg, 0, 0);
+      } else if (arenaBg.complete && arenaBg.naturalWidth > 0) {
         ctx.drawImage(arenaBg, 0, 0, CANVAS_W, CANVAS_H);
+        ctx.fillStyle = 'rgba(42, 14, 10, 0.24)';
+        ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
       }
-      ctx.fillStyle = 'rgba(42, 14, 10, 0.24)';
-      ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-      // Distant siege haze behind the fortress balcony
+      // Distant siege haze behind the fortress balcony (clipped strictly to halo zone)
       const skyGlow = ctx.createRadialGradient(keeper.x, KEEPER_Y - 100, 30, keeper.x, KEEPER_Y - 70, 380);
       skyGlow.addColorStop(0, `rgba(255, 112, 38, ${0.24 + keeper.getCastCharge() * 0.45})`);
       skyGlow.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = skyGlow;
-      ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+      ctx.fillRect(keeper.x - 390, KEEPER_Y - 460, 780, 780);
 
       // ===== RECONSTRUCTED DEMON I — THE ASHEN KEEPER (full bone rig + secondary physics, NO boss bar!) =====
       keeper.render({ ctx, groundY: KEEPER_Y + 6, time: elapsed });
 
-      // SOLID 100%-OPAQUE LIVING skeletal demon army in background courtyard!
+      // SOLID 100%-OPAQUE LIVING skeletal demon army in background courtyard (cached layer)!
       const armyShift = phase === 'OUTRO' ? retreatShift : 0;
-      farUnits.forEach((fu, i) => {
-        const patrolVel = phase === 'OUTRO' ? 68 : Math.cos(elapsed * 0.7 + fu.phaseOffset) * 35;
-        farDemonRigs[i].render({
-          ctx,
-          time: elapsed + i * 0.9,
-          action: Math.abs(patrolVel) > 10 ? 'WALK' : 'IDLE',
-          facing: phase === 'OUTRO' ? 1 : -1,
-          alpha: 1,
-        });
-        void armyShift;
-      });
+      ctx.drawImage(farArmyCanvas, 720 + armyShift, 220);
 
       // Persistent ground blood marks
       for (const bm of bloodMarks) {
@@ -2342,8 +2376,6 @@ export const CourtyardBattleDemo: React.FC<CourtyardBattleDemoProps> = ({
             ctx.save();
             ctx.translate(ar.x, ar.y);
             ctx.rotate(Math.atan2(ar.vy, ar.vx));
-            ctx.shadowColor = '#ff7b39';
-            ctx.shadowBlur = ar.isVolley ? 18 : 12;
             ctx.strokeStyle = ar.isVolley ? '#ff9836' : '#ffd275';
             ctx.lineWidth = ar.isVolley ? 3.8 : 3.2;
             ctx.beginPath();
@@ -2380,8 +2412,6 @@ export const CourtyardBattleDemo: React.FC<CourtyardBattleDemoProps> = ({
             ctx.scale(pFacing, 1);
             ctx.globalAlpha = pSlashAlpha;
             ctx.strokeStyle = '#f8fafc';
-            ctx.shadowColor = '#f5d076';
-            ctx.shadowBlur = 12;
             ctx.lineWidth = pSlashKind === 'atk3' ? 16 : 11;
             ctx.lineCap = 'round';
             ctx.beginPath();
@@ -2455,7 +2485,7 @@ export const CourtyardBattleDemo: React.FC<CourtyardBattleDemoProps> = ({
       }
 
       hudEmit += rawDt;
-      if (hudEmit > 0.055) {
+      if (hudEmit > 0.12) {
         hudEmit = 0;
         setUi({
           phase,
@@ -2533,7 +2563,7 @@ export const CourtyardBattleDemo: React.FC<CourtyardBattleDemoProps> = ({
               key={sc}
               type="button"
               onClick={() => jumpToPhaseRef.current(sc)}
-              className={`border px-2 py-1 font-display text-[9px] uppercase tracking-[0.14em] backdrop-blur-[2px] ${
+              className={`border px-2 py-1 font-display text-[9px] uppercase tracking-[0.14em] ${
                 ui.phase === sc
                   ? 'border-[#f5d076] bg-[#f5d076]/20 text-[#fff6dc]'
                   : 'border-[#33405b] bg-[#090b10]/70 text-[#b9c2d6] hover:border-[#f5d076]/60'
@@ -2566,7 +2596,7 @@ export const CourtyardBattleDemo: React.FC<CourtyardBattleDemoProps> = ({
       </div>
 
       {/* Top-Left Player Vitality / Stamina / Guard */}
-      <div className="pointer-events-none absolute left-3 top-[60px] z-10 flex flex-col gap-1 border border-[#2d3852]/85 bg-[#0a0808]/80 px-3 py-2 backdrop-blur-[2px] sm:left-5 sm:top-16">
+      <div className="pointer-events-none absolute left-3 top-[60px] z-10 flex flex-col gap-1 border border-[#2d3852]/85 bg-[#0a0808]/90 px-3 py-2 sm:left-5 sm:top-16">
         <div className="flex items-center gap-1.5">
           {Array.from({ length: ui.playerMaxHp }, (_, i) => (
             <span
@@ -2604,7 +2634,7 @@ export const CourtyardBattleDemo: React.FC<CourtyardBattleDemoProps> = ({
       </div>
 
       {/* Top-Right Current Objective */}
-      <div className="pointer-events-none absolute right-3 top-[60px] z-10 w-56 border border-[#f5d076]/45 bg-[#0b090a]/82 px-3 py-2 backdrop-blur-[2px] sm:right-5 sm:top-16 sm:w-64">
+      <div className="pointer-events-none absolute right-3 top-[60px] z-10 w-56 border border-[#f5d076]/45 bg-[#0b090a]/90 px-3 py-2 sm:right-5 sm:top-16 sm:w-64">
         <span className="font-display text-[9px] uppercase tracking-[0.24em] text-[#f5d076]">Objective</span>
         <p className="mt-0.5 font-body text-sm font-semibold text-[#f3ede0] sm:text-base">{ui.objective}</p>
         {ui.phase === 'DEFENSE' && (
@@ -2640,7 +2670,7 @@ export const CourtyardBattleDemo: React.FC<CourtyardBattleDemoProps> = ({
               }}
             />
           </div>
-          <div className="mt-2.5 border border-[#f5d076]/50 bg-[#0b090a]/88 px-3 py-2 text-center backdrop-blur-[2px]">
+          <div className="mt-2.5 border border-[#f5d076]/50 bg-[#0b090a]/92 px-3 py-2 text-center">
             <p className="font-display text-[10px] uppercase tracking-[0.2em] text-[#f3ede0]">
               Press <span className="text-[#f5d076]">{formatBinding(bindings.attack, true)}</span> / <span className="text-[#f5d076]">F</span> when GREEN · Hold <span className="text-[#8cb8e8]">{formatBinding(bindings.block, true)}</span> to Brace
             </p>
@@ -2690,7 +2720,7 @@ export const CourtyardBattleDemo: React.FC<CourtyardBattleDemoProps> = ({
       {/* Dialogue Box with Character Portrait */}
       {ui.dialogue && (
         <div
-          className={`fixed bottom-12 left-1/2 z-20 flex w-[92%] max-w-2xl -translate-x-1/2 items-center gap-3 border border-[#f5d076]/55 bg-[#090b10]/92 px-3.5 py-2.5 shadow-[0_18px_60px_rgba(0,0,0,0.88)] backdrop-blur-[3px] sm:gap-4 sm:px-5 sm:py-3 ${
+          className={`fixed bottom-12 left-1/2 z-20 flex w-[92%] max-w-2xl -translate-x-1/2 items-center gap-3 border border-[#f5d076]/55 bg-[#090b10]/94 px-3.5 py-2.5 shadow-[0_18px_60px_rgba(0,0,0,0.88)] sm:gap-4 sm:px-5 sm:py-3 ${
             ui.phase === 'INTRO' || ui.phase === 'OUTRO' ? 'pointer-events-auto' : 'pointer-events-none'
           }`}
         >

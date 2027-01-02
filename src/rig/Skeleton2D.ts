@@ -464,22 +464,13 @@ export function drawConnectedLimb(
 
   // Upper segment (deltoid->elbow or hip->knee) with anatomical muscle belly
   const seg1 = traceTaperedSegment(ctx, root, mid, style.upperWidth * 1.18, style.upperWidth * 1.28, style.upperWidth * 0.88);
-  const g1 = ctx.createLinearGradient(
-    root.x - seg1.nx * style.upperWidth,
-    root.y - seg1.ny * style.upperWidth,
-    root.x + seg1.nx * style.upperWidth,
-    root.y + seg1.ny * style.upperWidth
-  );
-  g1.addColorStop(0, upperCol);
-  g1.addColorStop(0.55, hiCol);
-  g1.addColorStop(1, upperCol);
-  ctx.fillStyle = g1;
+  ctx.fillStyle = upperCol;
   ctx.fill();
-  if (style.textureKind) {
+  if (style.textureKind && style.upperWidth >= 10) {
     const tex = getMaterialPattern(ctx, style.textureKind);
     if (tex) {
       ctx.save();
-      ctx.globalAlpha = 0.45;
+      ctx.globalAlpha = 0.36;
       ctx.fillStyle = tex;
       ctx.fill();
       ctx.restore();
@@ -499,7 +490,7 @@ export function drawConnectedLimb(
     ctx.lineWidth = 1.6;
     ctx.stroke();
   } else {
-    ctx.fillStyle = lerp(0, 1, 0.5) ? lowerCol : upperCol;
+    ctx.fillStyle = lowerCol;
     ctx.beginPath();
     ctx.arc(mid.x, mid.y, (style.upperWidth + style.lowerWidth) * 0.29, 0, Math.PI * 2);
     ctx.fill();
@@ -510,29 +501,21 @@ export function drawConnectedLimb(
 
   // Lower segment (calf / forearm) tapering cleanly into slender wrist / ankle
   const seg2 = traceTaperedSegment(ctx, mid, end, style.lowerWidth * 1.08, style.lowerWidth * 1.18, style.lowerWidth * 0.7);
-  const g2 = ctx.createLinearGradient(
-    mid.x - seg2.nx * style.lowerWidth,
-    mid.y - seg2.ny * style.lowerWidth,
-    mid.x + seg2.nx * style.lowerWidth,
-    mid.y + seg2.ny * style.lowerWidth
-  );
-  g2.addColorStop(0, lowerCol);
-  g2.addColorStop(0.55, hiCol);
-  g2.addColorStop(1, lowerCol);
-  ctx.fillStyle = g2;
+  ctx.fillStyle = lowerCol;
   ctx.fill();
   ctx.strokeStyle = outline;
   ctx.lineWidth = 1.7;
   ctx.stroke();
 
-  // Warm directional highlight along front/upper contour
-  ctx.strokeStyle = rim;
-  ctx.lineWidth = Math.max(1.0, style.upperWidth * 0.18);
+  // Directional muscle highlight contour along upper/front edge
+  ctx.strokeStyle = hiCol;
+  ctx.lineWidth = Math.max(1.4, style.upperWidth * 0.24);
   ctx.beginPath();
-  ctx.moveTo(root.x + seg1.nx * style.upperWidth * 0.35, root.y + seg1.ny * style.upperWidth * 0.35);
-  ctx.lineTo(mid.x + seg1.nx * style.upperWidth * 0.25, mid.y + seg1.ny * style.upperWidth * 0.25);
-  ctx.lineTo(end.x + seg2.nx * style.lowerWidth * 0.2, end.y + seg2.ny * style.lowerWidth * 0.2);
+  ctx.moveTo(root.x + seg1.nx * style.upperWidth * 0.2, root.y + seg1.ny * style.upperWidth * 0.2);
+  ctx.lineTo(mid.x + seg1.nx * style.upperWidth * 0.16, mid.y + seg1.ny * style.upperWidth * 0.16);
+  ctx.lineTo(end.x + seg2.nx * style.lowerWidth * 0.14, end.y + seg2.ny * style.lowerWidth * 0.14);
   ctx.stroke();
+  void rim;
 
   // Optional cloth wrap (Trainer forearms, Demon Scout shins/wrists)
   if (style.wrapColor) {

@@ -603,9 +603,8 @@ export class AshenKeeperController {
       drawCastingMagicTendrils(ctx, 18, 0, this.castCharge, time);
       const r = 12 + this.castCharge * 42;
       ctx.save();
-      ctx.shadowColor = '#ff5a22';
-      ctx.shadowBlur = 38;
-      const og = ctx.createRadialGradient(18, 0, 2, 18, 0, r);
+      ctx.globalCompositeOperation = 'lighter';
+      const og = ctx.createRadialGradient(18, 0, 2, 18, 0, r * 1.4);
       og.addColorStop(0, '#fffce0');
       og.addColorStop(0.32, '#ffae38');
       og.addColorStop(0.68, '#ff481a');
@@ -962,9 +961,7 @@ export class AshenKeeperController {
 
         ctx.save();
         ctx.strokeStyle = ff > 0.2 ? '#ffe285' : '#ff8c34';
-        ctx.shadowColor = '#ff5420';
-        ctx.shadowBlur = 8 * intensity;
-        ctx.lineWidth = 1.8;
+        ctx.lineWidth = 2.0;
         ctx.beginPath();
         ctx.moveTo(j.hips.x + tSw * 0.4, j.hips.y + 14);
         ctx.lineTo(j.hips.x + 4.4 + tSw * 0.4, j.hips.y + 24);
@@ -1080,8 +1077,6 @@ export class AshenKeeperController {
       // Profile brow red sigil
       ctx.save();
       ctx.fillStyle = '#d6331e';
-      ctx.shadowColor = '#ff381e';
-      ctx.shadowBlur = 8;
       ctx.beginPath();
       ctx.moveTo(11, -12);
       ctx.quadraticCurveTo(14.5, -7, 11, -3);
@@ -1097,8 +1092,6 @@ export class AshenKeeperController {
       ctx.fill();
       ctx.save();
       ctx.fillStyle = '#ff4424';
-      ctx.shadowColor = '#ff301a';
-      ctx.shadowBlur = 10 * intensity;
       ctx.beginPath();
       ctx.ellipse(10.0, 1.5, 3.4, 1.7, -0.2, 0, Math.PI * 2);
       ctx.fill();
@@ -1131,9 +1124,7 @@ export class AshenKeeperController {
       // Forehead crimson flame sigil (outlined teardrop + straight lower stem!)
       ctx.save();
       ctx.strokeStyle = ff > 0.35 ? '#ffb838' : '#d6331e';
-      ctx.shadowColor = '#ff381e';
-      ctx.shadowBlur = 8 * intensity;
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 2.0;
       ctx.beginPath();
       ctx.moveTo(0, -17);
       ctx.quadraticCurveTo(4.6, -10, 0, -4.5);
@@ -1154,8 +1145,6 @@ export class AshenKeeperController {
       ctx.ellipse(7.0 + eyeLookX, 2.5, 5.8, 3.3, -0.28, 0, Math.PI * 2);
       ctx.fill();
       ctx.save();
-      ctx.shadowColor = ff > 0.25 ? '#ffae38' : '#ff301a';
-      ctx.shadowBlur = 11 * intensity;
       ctx.fillStyle = ff > 0.45 ? '#ffe484' : '#ff4222';
       ctx.beginPath();
       ctx.ellipse(-7.0 + eyeLookX, 2.5, 3.8, 1.9, 0.28, 0, Math.PI * 2);

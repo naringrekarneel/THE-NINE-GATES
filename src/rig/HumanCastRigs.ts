@@ -437,8 +437,7 @@ export class HumanCharacterRig {
       ctx.translate(0, 44);
     }
     if (flash > 0) {
-      ctx.shadowColor = '#fff6cc';
-      ctx.shadowBlur = 18;
+      ctx.globalCompositeOperation = 'source-over';
     }
 
     // Muscular sleeved & trousered human proportions (ZERO thin black stick limbs!)
@@ -575,8 +574,6 @@ export class HumanCharacterRig {
     if (isBlocking || action === 'PARRY') {
       ctx.save();
       ctx.strokeStyle = action === 'PARRY' ? '#fff4c2' : '#f5d076';
-      ctx.shadowColor = '#f5d076';
-      ctx.shadowBlur = action === 'PARRY' ? 22 : 12;
       ctx.lineWidth = action === 'PARRY' ? 5 : 3;
       ctx.beginPath();
       ctx.arc(lArmIK.end.x + 8, lArmIK.end.y - 4, 28, -0.95, 0.95);
@@ -697,26 +694,21 @@ export class HumanCharacterRig {
     ctx.fill();
     ctx.stroke();
 
-    // Sculpted semi-realistic cranium + cheekbones + jawline
-    const sg = ctx.createRadialGradient(r * 0.2, -r * 0.25, 2, 0, 0, r * 1.1);
+    // Sculpted semi-realistic cranium + cheekbones + jawline (fast shaded gradient, zero per-frame clip mask)
+    const sg = ctx.createRadialGradient(r * 0.25, -r * 0.2, 2, -r * 0.1, 0, r * 1.15);
     sg.addColorStop(0, '#e6c2a8');
-    sg.addColorStop(0.65, skinBase);
+    sg.addColorStop(0.6, skinBase);
     sg.addColorStop(1, skinShadow);
     ctx.fillStyle = sg;
     ctx.strokeStyle = '#160e0b';
     ctx.lineWidth = 2.4;
     traceOrganicHead(ctx, 0, 0, r * 0.94, r * 1.08, 0.79);
     ctx.fill();
-    ctx.save();
-    ctx.clip();
-    // Orbital brow shadow & cheek hollow shading
-    ctx.fillStyle = 'rgba(72, 38, 24, 0.26)';
-    ctx.beginPath();
-    ctx.ellipse(-r * 0.48, r * 0.14, r * 0.56, r * 1.06, 0.1, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillRect(-r, -6, r * 2, 4.5);
-    ctx.restore();
     ctx.stroke();
+
+    // Soft orbital brow shadow stroke
+    ctx.fillStyle = 'rgba(72, 38, 24, 0.24)';
+    ctx.fillRect(-r * 0.68, -5.8, r * 1.48, 3.6);
 
     // Sculpted nose bridge & tip shadow (semi-realistic facial landmark!)
     ctx.strokeStyle = 'rgba(64, 34, 22, 0.72)';
@@ -780,11 +772,6 @@ export class HumanCharacterRig {
       ctx.quadraticCurveTo(-r * 0.5, -6, -r - 3, 1);
       ctx.closePath();
       ctx.fill();
-      ctx.save();
-      ctx.clip();
-      ctx.fillStyle = 'rgba(84, 24, 10, 0.34)';
-      ctx.fillRect(-r - 6, -r - 12, r + 1, r + 14);
-      ctx.restore();
       ctx.stroke();
       ctx.strokeStyle = '#140c09';
       ctx.lineWidth = 1.6;
@@ -853,11 +840,6 @@ export class HumanCharacterRig {
       ctx.quadraticCurveTo(0, -8.5, -r - 3, -1);
       ctx.closePath();
       ctx.fill();
-      ctx.save();
-      ctx.clip();
-      ctx.fillStyle = 'rgba(10, 14, 22, 0.36)';
-      ctx.fillRect(-r - 6, -r - 12, r + 1, r + 14);
-      ctx.restore();
       ctx.stroke();
       ctx.strokeStyle = '#0d1118';
       ctx.lineWidth = 1.5;
@@ -897,11 +879,6 @@ export class HumanCharacterRig {
       ctx.quadraticCurveTo(0, -8, -r - 2.5, -0.5);
       ctx.closePath();
       ctx.fill();
-      ctx.save();
-      ctx.clip();
-      ctx.fillStyle = 'rgba(42, 12, 8, 0.32)';
-      ctx.fillRect(-r - 5, -r - 10, r, r + 12);
-      ctx.restore();
       ctx.stroke();
     } else if (this.role === 'recruit_b') {
       // Heavy beard & jaw stubble + furious scowl + sclera/iris + thick charcoal tied bandana
@@ -968,11 +945,6 @@ export class HumanCharacterRig {
       ctx.arc(0, -2, r + 2.5, Math.PI * 0.98, 0.06, false);
       ctx.closePath();
       ctx.fill();
-      ctx.save();
-      ctx.clip();
-      ctx.fillStyle = 'rgba(20, 24, 32, 0.35)';
-      ctx.fillRect(-r - 4, -r - 6, r + 1, r + 8);
-      ctx.restore();
       ctx.stroke();
 
       ctx.fillStyle = '#58606d';
@@ -1102,10 +1074,6 @@ export class HumanCharacterRig {
     ctx.translate(cx, cy);
     ctx.rotate(ang);
     ctx.scale(s, s);
-    if (blk || isParry) {
-      ctx.shadowColor = isParry ? '#fff0a8' : '#f5d076';
-      ctx.shadowBlur = isParry ? 20 : 12;
-    }
     ctx.fillStyle = '#7e4f32';
     ctx.strokeStyle = isParry ? '#fff2cc' : blk ? '#f5d076' : '#241711';
     ctx.lineWidth = isParry ? 3.2 : 2.2;
@@ -1140,10 +1108,6 @@ export class HumanCharacterRig {
     ctx.save();
     ctx.translate(x + brace * 4, y);
     ctx.scale(scale, scale);
-    if (brace > 0.35) {
-      ctx.shadowColor = '#f5d076';
-      ctx.shadowBlur = 12 * brace;
-    }
     const rx = 23;
     const ry = 46;
     const wg = ctx.createLinearGradient(-rx, -ry, rx, ry);

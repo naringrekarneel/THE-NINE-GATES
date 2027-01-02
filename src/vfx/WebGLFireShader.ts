@@ -1,9 +1,8 @@
 /**
- * Hardware-Accelerated WebGL2 GLSL Volumetric FBM Fire & Meteor Plasma Shader Engine.
- * Renders multi-octave turbulent buoyancy flames with blackbody thermal ramp,
- * directional wind shear (reacts to character movement), embedded ember sparks,
- * and soft radial firelight bloom onto a fast offscreen GPU buffer that composites
- * in exact Z-order inside any 2D Canvas character or scene!
+ * Hardware-Accelerated WebGL2 GLSL Volumetric FBM Fire & Meteor Plasma Engine.
+ * Pre-bakes a 16-frame 96x96 WebGL2 FBM flame sprite atlas into 2D offscreen tiles
+ * once at initialization so runtime `drawFirePlume()` calls perform pure 2D-to-2D
+ * cached texture blits with ZERO per-frame WebGL->Canvas2D synchronization stalls!
  */
 
 const VERT_SRC = `#version 300 es
@@ -15,14 +14,11 @@ void main() {
 }`;
 
 const FRAG_SRC = `#version 300 es
-precision highp float;
+precision mediump float;
 in vec2 v_uv;
 out vec4 outColor;
 
 uniform float u_time;
-uniform float u_wind;
-uniform float u_intensity;
-uniform float u_seed;
 
 float hash(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -44,7 +40,7 @@ float noise(vec2 p) {
 float fbm(vec2 p) {
   float v = 0.0;
   float amp = 0.54;
-  for (int i = 0; i < 5; i++) {
+  for (int i = 0; i < 4; i++) {
     v += amp * noise(p);
     p = p * 2.06 + vec2(1.7, 9.2);
     amp *= 0.5;
@@ -53,34 +49,26 @@ float fbm(vec2 p) {
 }
 
 void main() {
-  // v_uv.y = 0 at bottom (fire root), 1 at top (rising tips)
   vec2 uv = v_uv;
   float h = uv.y;
-
-  // Apply velocity wind shear increasing with height
-  float shearX = (uv.x - 0.5) - u_wind * h * h * 0.55;
-  // Taper into irregular licking tongues toward top
+  float shearX = uv.x - 0.5;
   float halfWidth = mix(0.36, 0.08, pow(h, 0.72));
   float radial = abs(shearX) / max(0.05, halfWidth);
 
-  // Rising multi-octave turbulent displacement
-  vec2 flow = vec2(shearX * 4.2 + u_seed * 3.1, h * 3.8 - u_time * 3.1);
+  vec2 flow = vec2(shearX * 4.2, h * 3.8 - u_time * 3.1);
   float n1 = fbm(flow);
   float n2 = fbm(flow * 2.1 - vec2(u_time * 0.8, u_time * 4.6));
   float turb = n1 * 0.65 + n2 * 0.35;
 
-  // Carve ragged flame shape & detached rising lick wisps
   float shape = (1.0 - radial * 0.92) * (1.0 - pow(h, 1.35)) + (turb - 0.44) * (0.68 + h * 0.45);
   shape *= smoothstep(0.0, 0.12, h);
 
-  // Rising GPU spark grains inside fire column
-  float sparkGrid = hash(floor(vec2(uv.x * 28.0 + sin(u_time * 2.0 + h * 5.0), (h - u_time * 1.45) * 28.0)));
-  float sparks = step(0.986, sparkGrid) * (1.0 - radial * 0.7) * (1.0 - h * 0.5);
+  float sparkGrid = hash(floor(vec2(uv.x * 26.0 + sin(u_time * 2.0 + h * 5.0), (h - u_time * 1.45) * 26.0)));
+  float sparks = step(0.985, sparkGrid) * (1.0 - radial * 0.7) * (1.0 - h * 0.5);
 
-  float heat = clamp(shape * 1.45 * u_intensity, 0.0, 1.6);
+  float heat = clamp(shape * 1.45, 0.0, 1.55);
   float alpha = smoothstep(0.06, 0.38, heat + sparks * 0.55);
 
-  // Physical dark-fantasy blackbody ember gradient
   vec3 cSmoke = vec3(0.28, 0.04, 0.02);
   vec3 cRed   = vec3(0.86, 0.17, 0.05);
   vec3 cOrange= vec3(1.00, 0.48, 0.10);
@@ -91,93 +79,108 @@ void main() {
   col = mix(col, cOrange, smoothstep(0.28, 0.64, heat));
   col = mix(col, cGold, smoothstep(0.58, 0.96, heat));
   col = mix(col, cCore, smoothstep(0.92, 1.32, heat));
-  col += vec3(1.0, 0.78, 0.35) * sparks * 1.6;
+  col += vec3(1.0, 0.78, 0.35) * sparks * 1.5;
 
-  // Soft outer amber aura halo
   float distC = length(vec2((uv.x - 0.5) * 1.2, (uv.y - 0.35) * 1.0));
-  float glow = exp(-distC * 3.8) * 0.36 * u_intensity;
+  float glow = exp(-distC * 3.8) * 0.36;
   col += vec3(0.95, 0.36, 0.08) * glow;
   alpha = clamp(max(alpha, glow * 0.9), 0.0, 1.0);
 
   outColor = vec4(col * alpha, alpha);
 }`;
 
+const TILE_SIZE = 96;
+const FRAME_COUNT = 16;
+
 class WebGLFireRenderer {
-  private canvas: HTMLCanvasElement | null = null;
-  private gl: WebGL2RenderingContext | null = null;
-  private prog: WebGLProgram | null = null;
-  private uTime: WebGLUniformLocation | null = null;
-  private uWind: WebGLUniformLocation | null = null;
-  private uInt: WebGLUniformLocation | null = null;
-  private uSeed: WebGLUniformLocation | null = null;
-  private ready = false;
-  private failed = false;
+  private frames: HTMLCanvasElement[] = [];
+  private initialized = false;
 
-  private ensureInit(): boolean {
-    if (this.ready) return true;
-    if (this.failed || typeof document === 'undefined') return false;
+  private ensureBaked(): void {
+    if (this.initialized || typeof document === 'undefined') return;
+    this.initialized = true;
 
-    const c = document.createElement('canvas');
-    c.width = 256;
-    c.height = 256;
-    const gl = c.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false });
-    if (!gl) {
-      this.failed = true;
-      return false;
-    }
+    const glCanvas = document.createElement('canvas');
+    glCanvas.width = TILE_SIZE;
+    glCanvas.height = TILE_SIZE;
+    const gl = glCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false });
 
-    const compile = (type: number, src: string): WebGLShader | null => {
-      const sh = gl.createShader(type);
-      if (!sh) return null;
-      gl.shaderSource(sh, src);
-      gl.compileShader(sh);
-      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
-        gl.deleteShader(sh);
-        return null;
+    if (gl) {
+      const compile = (type: number, src: string): WebGLShader | null => {
+        const sh = gl.createShader(type);
+        if (!sh) return null;
+        gl.shaderSource(sh, src);
+        gl.compileShader(sh);
+        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+          gl.deleteShader(sh);
+          return null;
+        }
+        return sh;
+      };
+      const vs = compile(gl.VERTEX_SHADER, VERT_SRC);
+      const fs = compile(gl.FRAGMENT_SHADER, FRAG_SRC);
+      const prog = vs && fs ? gl.createProgram() : null;
+      if (prog && vs && fs) {
+        gl.attachShader(prog, vs);
+        gl.attachShader(prog, fs);
+        gl.linkProgram(prog);
+        if (gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+          const buf = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+          const loc = gl.getAttribLocation(prog, 'a_pos');
+          gl.enableVertexAttribArray(loc);
+          gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+          gl.useProgram(prog);
+          const uTime = gl.getUniformLocation(prog, 'u_time');
+          gl.viewport(0, 0, TILE_SIZE, TILE_SIZE);
+
+          // Pre-bake 16 distinct turbulent frames into plain 2D canvases ONCE!
+          for (let i = 0; i < FRAME_COUNT; i++) {
+            gl.clearColor(0, 0, 0, 0);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+            gl.uniform1f(uTime, i * 0.14);
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+            const tile = document.createElement('canvas');
+            tile.width = TILE_SIZE;
+            tile.height = TILE_SIZE;
+            const tctx = tile.getContext('2d');
+            if (tctx) tctx.drawImage(glCanvas, 0, 0);
+            this.frames.push(tile);
+          }
+
+          // Release temporary WebGL resources immediately
+          gl.deleteBuffer(buf);
+          gl.deleteProgram(prog);
+          gl.deleteShader(vs);
+          gl.deleteShader(fs);
+          return;
+        }
       }
-      return sh;
-    };
-
-    const vs = compile(gl.VERTEX_SHADER, VERT_SRC);
-    const fs = compile(gl.FRAGMENT_SHADER, FRAG_SRC);
-    if (!vs || !fs) {
-      this.failed = true;
-      return false;
     }
 
-    const prog = gl.createProgram();
-    if (!prog) {
-      this.failed = true;
-      return false;
+    // Pure Canvas2D cached procedural fallback if WebGL2 unavailable
+    for (let i = 0; i < 8; i++) {
+      const tile = document.createElement('canvas');
+      tile.width = TILE_SIZE;
+      tile.height = TILE_SIZE;
+      const tctx = tile.getContext('2d');
+      if (tctx) {
+        const g = tctx.createRadialGradient(48, 56, 6, 48, 48, 44);
+        g.addColorStop(0, 'rgba(255, 245, 188, 0.95)');
+        g.addColorStop(0.45, 'rgba(255, 118, 28, 0.72)');
+        g.addColorStop(1, 'rgba(180, 28, 10, 0)');
+        tctx.fillStyle = g;
+        tctx.beginPath();
+        tctx.ellipse(48 + Math.sin(i * 0.8) * 4, 52, 26, 40, 0, 0, Math.PI * 2);
+        tctx.fill();
+      }
+      this.frames.push(tile);
     }
-    gl.attachShader(prog, vs);
-    gl.attachShader(prog, fs);
-    gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      this.failed = true;
-      return false;
-    }
-
-    const buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-    const loc = gl.getAttribLocation(prog, 'a_pos');
-    gl.enableVertexAttribArray(loc);
-    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-
-    gl.useProgram(prog);
-    this.uTime = gl.getUniformLocation(prog, 'u_time');
-    this.uWind = gl.getUniformLocation(prog, 'u_wind');
-    this.uInt = gl.getUniformLocation(prog, 'u_intensity');
-    this.uSeed = gl.getUniformLocation(prog, 'u_seed');
-    this.canvas = c;
-    this.gl = gl;
-    this.prog = prog;
-    this.ready = true;
-    return true;
   }
 
-  /** Renders a live WebGL2 turbulent fire plume centered at (cx, baseY) rising upward */
+  /** Blits a cached WebGL2 FBM fire plume sprite centered at (cx, baseY) rising upward at zero GPU-stall cost */
   drawFirePlume(
     ctx: CanvasRenderingContext2D,
     cx: number,
@@ -190,40 +193,21 @@ class WebGLFireRenderer {
     seed = 1.0,
     angle = 0
   ): void {
-    if (!this.ensureInit() || !this.gl || !this.canvas || !this.prog) {
-      // Fallback soft radial volumetric fire if WebGL2 unavailable
-      ctx.save();
-      ctx.translate(cx, baseY);
-      ctx.rotate(angle);
-      ctx.globalCompositeOperation = 'lighter';
-      const g = ctx.createRadialGradient(0, -height * 0.4, width * 0.08, 0, -height * 0.45, height * 0.65);
-      g.addColorStop(0, 'rgba(255, 245, 188, 0.9)');
-      g.addColorStop(0.4, 'rgba(255, 118, 28, 0.72)');
-      g.addColorStop(1, 'rgba(180, 28, 10, 0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.ellipse(0, -height * 0.45, width * 0.45, height * 0.55, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-      return;
-    }
+    this.ensureBaked();
+    if (this.frames.length === 0) return;
 
-    const gl = this.gl;
-    gl.viewport(0, 0, 256, 256);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.useProgram(this.prog);
-    gl.uniform1f(this.uTime, time);
-    gl.uniform1f(this.uWind, wind);
-    gl.uniform1f(this.uInt, intensity);
-    gl.uniform1f(this.uSeed, seed);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    const rawIdx = Math.floor(Math.max(0, time * 18 + seed * 5.7));
+    const frameIdx = rawIdx % this.frames.length;
+    const mirrorX = Math.floor(seed) % 2 === 1 ? -1 : 1;
+    const shear = Math.max(-0.45, Math.min(0.45, wind * 0.45));
 
     ctx.save();
     ctx.translate(cx, baseY);
     if (angle !== 0) ctx.rotate(angle);
+    if (shear !== 0 || mirrorX < 0) ctx.transform(mirrorX, 0, shear, 1, 0, 0);
     ctx.globalCompositeOperation = 'lighter';
-    ctx.drawImage(this.canvas, -width * 0.5, -height, width, height);
+    ctx.globalAlpha = Math.max(0.25, Math.min(1, intensity * 0.9));
+    ctx.drawImage(this.frames[frameIdx], -width * 0.5, -height, width, height);
     ctx.restore();
   }
 }

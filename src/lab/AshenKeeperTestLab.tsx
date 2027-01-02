@@ -374,7 +374,7 @@ export const AshenKeeperTestLab: React.FC = () => {
     let viewH = 720;
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       viewW = Math.max(1, Math.round(rect.width));
       viewH = Math.max(1, Math.round(rect.height));
       canvas.width = Math.round(viewW * dpr);

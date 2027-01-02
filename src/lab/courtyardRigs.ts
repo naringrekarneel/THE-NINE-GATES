@@ -186,11 +186,6 @@ export function drawSunOvalShield(
   ctx.rotate(tilt);
   ctx.scale(scale, scale);
 
-  if (brace > 0.35) {
-    ctx.shadowColor = '#f5d076';
-    ctx.shadowBlur = 12 * brace;
-  }
-
   const rx = 25;
   const ry = 49;
 
@@ -1397,8 +1392,6 @@ export function drawMoltenCrater(
 
   ctx.save();
   ctx.strokeStyle = `rgba(255, 118, 36, ${0.92 * glow * pulse})`;
-  ctx.shadowColor = '#ff5a1e';
-  ctx.shadowBlur = 12 * glow;
   ctx.lineWidth = 2.8;
   const cracks = [
     [0, 2, -66, -6, -118, -14],

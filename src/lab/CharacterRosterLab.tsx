@@ -138,7 +138,11 @@ export const CharacterRosterLab: React.FC = () => {
       const cfg = cfgRef.current;
 
       if (cfg.viewMode === 'lineup') {
+        keeper.locomotion = 'HOVER';
+        keeper.setRunning(false);
+        keeper.setBlocking(false);
         keeper.setFinalFlame(cfg.finalFlame);
+        if (keeper.state === 'DEAD') keeper.reset(635, 430, -1);
         keeper.update(dt, elapsed, 0, 90, false);
 
         const posMap: Record<string, number> = {
@@ -174,11 +178,29 @@ export const CharacterRosterLab: React.FC = () => {
         if (cfg.selectedChar === 'keeper') {
           keeper.setFinalFlame(cfg.finalFlame);
           keeper.x = focusX;
-          keeper.y = 530;
+          keeper.y = FLOOR_Y;
           keeper.scale = 1.38;
+          keeper.locomotion = 'GROUND_WALK';
+          keeper.setRunning(cfg.selectedAnim === 'RUN');
+          keeper.setBlocking(cfg.selectedAnim === 'BLOCK');
+          if (cfg.selectedAnim === 'DEAD') {
+            if (keeper.state !== 'DEAD') keeper.triggerDeath();
+          } else if (keeper.state === 'DEAD') {
+            keeper.reset(focusX, FLOOR_Y, cfg.facing);
+          }
+          if (keeper.facing !== cfg.facing && !(isMoving && cfg.patrol) && keeper.state !== 'DEAD') {
+            keeper.triggerTurn();
+            keeper.facing = cfg.facing;
+          }
           keeper.update(dt, elapsed, isMoving && cfg.patrol ? cfg.facing : 0, spd, true);
-          if (cfg.selectedAnim === 'ATTACK' && keeper.state !== 'CAST_FIREBALL') {
+          if (cfg.selectedAnim === 'ATTACK' && keeper.state !== 'ATTACK') {
+            keeper.triggerAttack();
+          } else if (cfg.selectedAnim === 'AIM' && keeper.state !== 'CAST_FIREBALL') {
             keeper.triggerCastFireball();
+          } else if (cfg.selectedAnim === 'SLAM' && keeper.state !== 'FALL') {
+            keeper.triggerFall();
+          } else if (cfg.selectedAnim === 'DODGE' && keeper.state !== 'DODGE') {
+            keeper.triggerDodge(-cfg.facing);
           } else if (cfg.selectedAnim === 'HURT' && keeper.state !== 'HIT') {
             keeper.triggerHit(cfg.facing);
           }

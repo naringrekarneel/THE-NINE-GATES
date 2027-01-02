@@ -1,0 +1,36 @@
+{
+  "blenderVersion": "5.3.1",
+  "engine": "BLENDER_EEVEE",
+  "cameraType": "ORTHO",
+  "orthoScale": 3.45,
+  "cameraLocation": [
+    0.0,
+    -6.5,
+    1.46
+  ],
+  "resolution": [
+    512,
+    512
+  ],
+  "colorMode": "RGBA",
+  "viewTransform": "Standard",
+  "actionsExported": [
+    "pose_front",
+    "pose_side",
+    "pose_back",
+    "pose_combat",
+    "idle",
+    "hover",
+    "walk",
+    "run",
+    "turn",
+    "attack",
+    "block",
+    "dodge",
+    "hit",
+    "fall",
+    "death",
+    "cast_fireball",
+    "final_flame"
+  ]
+}

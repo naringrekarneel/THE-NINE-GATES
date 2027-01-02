@@ -82,7 +82,14 @@ export const AshenKeeperTestLab: React.FC = () => {
     toggleSheetView: () => {},
     toggleBackdrop: () => {},
     cast: () => {},
+    attack: () => {},
+    toggleBlock: () => {},
+    dodge: () => {},
+    turn: () => {},
     hit: () => {},
+    fall: () => {},
+    death: () => {},
+    toggleRun: () => {},
     toggleFinalFlame: () => {},
     togglePatrol: () => {},
     toggleBones: () => {},
@@ -97,6 +104,8 @@ export const AshenKeeperTestLab: React.FC = () => {
   const [showBones, setShowBones] = useState(false);
   const [zoomed, setZoomed] = useState(false);
   const [patrol, setPatrol] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [blocking, setBlocking] = useState(false);
   const [showRef, setShowRef] = useState(false);
   const [finalFlame, setFinalFlame] = useState(false);
   const [telemetry, setTelemetry] = useState<Telemetry>({
@@ -149,6 +158,7 @@ export const AshenKeeperTestLab: React.FC = () => {
       zoomed: false,
       zoomCur: 1.0,
       patrol: false,
+      running: false,
       patrolDir: 1 as 1 | -1,
       shakeTime: 0,
       shakeMag: 0,
@@ -221,13 +231,17 @@ export const AshenKeeperTestLab: React.FC = () => {
       },
     });
 
-    const setPose = (p: AshenKeeperPoseMode) => {
-      keeper.poseMode = p;
-      setPoseMode(p);
+    const ensureSingleView = () => {
       if (stateRef.viewMode === 'sheet') {
         stateRef.viewMode = 'single';
         setViewMode('single');
       }
+    };
+
+    const setPose = (p: AshenKeeperPoseMode) => {
+      keeper.poseMode = p;
+      setPoseMode(p);
+      ensureSingleView();
     };
 
     const toggleLocomotion = () => {
@@ -250,23 +264,90 @@ export const AshenKeeperTestLab: React.FC = () => {
     };
 
     const triggerCast = () => {
-      if (stateRef.viewMode === 'sheet') {
-        stateRef.viewMode = 'single';
-        setViewMode('single');
-      }
+      ensureSingleView();
       stateRef.patrol = false;
       setPatrol(false);
+      setBlocking(false);
+      keeper.setBlocking(false);
       keeper.triggerCastFireball();
       soundSynth.playBossTelegraph();
     };
 
+    const triggerAttack = () => {
+      ensureSingleView();
+      setBlocking(false);
+      keeper.setBlocking(false);
+      keeper.y = GROUND_Y;
+      keeper.triggerAttack();
+      addSparks(keeper.x + keeper.facing * 45 * keeper.scale, keeper.y - 135 * keeper.scale, 14, '#ffb154', 220, 120);
+      soundSynth.playHit(false);
+    };
+
+    const toggleBlock = () => {
+      ensureSingleView();
+      const next = keeper.state !== 'BLOCK';
+      keeper.y = GROUND_Y;
+      keeper.setBlocking(next);
+      setBlocking(next);
+    };
+
+    const triggerDodge = () => {
+      ensureSingleView();
+      setBlocking(false);
+      keeper.setBlocking(false);
+      keeper.y = GROUND_Y;
+      keeper.triggerDodge(keeper.facing > 0 ? -1 : 1);
+    };
+
+    const triggerTurn = () => {
+      ensureSingleView();
+      keeper.triggerTurn();
+    };
+
     const triggerHit = () => {
+      setBlocking(false);
+      keeper.setBlocking(false);
       keeper.triggerHit(keeper.facing < 0 ? 1 : -1);
       sheetKeepers.forEach((sk) => sk.rig.triggerHit(1));
       addSparks(keeper.x, keeper.y - 165 * keeper.scale, 18, '#ffd478', 240, 110);
       stateRef.shakeTime = 0.22;
       stateRef.shakeMag = 7;
       soundSynth.playHit(true);
+    };
+
+    const triggerFall = () => {
+      ensureSingleView();
+      setBlocking(false);
+      keeper.setBlocking(false);
+      keeper.triggerFall();
+    };
+
+    const triggerDeath = () => {
+      ensureSingleView();
+      stateRef.patrol = false;
+      setPatrol(false);
+      setBlocking(false);
+      keeper.setBlocking(false);
+      keeper.y = GROUND_Y;
+      keeper.triggerDeath();
+      addSparks(keeper.x, keeper.y - 110 * keeper.scale, 28, '#ff7b39', 260, 160);
+    };
+
+    const toggleRun = () => {
+      ensureSingleView();
+      const next = !stateRef.running;
+      stateRef.running = next;
+      setRunning(next);
+      keeper.setRunning(next);
+      if (next) {
+        keeper.locomotion = 'GROUND_WALK';
+        keeper.y = GROUND_Y;
+        setLocomotion('GROUND_WALK');
+        if (!stateRef.patrol) {
+          stateRef.patrol = true;
+          setPatrol(true);
+        }
+      }
     };
 
     const toggleFinalFlame = () => {
@@ -290,10 +371,7 @@ export const AshenKeeperTestLab: React.FC = () => {
     };
 
     const togglePatrol = () => {
-      if (stateRef.viewMode === 'sheet') {
-        stateRef.viewMode = 'single';
-        setViewMode('single');
-      }
+      ensureSingleView();
       stateRef.patrol = !stateRef.patrol;
       setPatrol(stateRef.patrol);
     };
@@ -310,6 +388,7 @@ export const AshenKeeperTestLab: React.FC = () => {
 
     const resetLab = () => {
       stateRef.patrol = false;
+      stateRef.running = false;
       stateRef.craterActive = false;
       stateRef.craterAge = 0;
       stateRef.flashAlpha = 0;
@@ -318,12 +397,16 @@ export const AshenKeeperTestLab: React.FC = () => {
       smokes.length = 0;
       waves.length = 0;
       keeper.setFinalFlame(false);
+      keeper.setBlocking(false);
+      keeper.setRunning(false);
       sheetKeepers.forEach((sk) => {
         sk.rig.setFinalFlame(false);
-        sk.rig.reset(sk.x, 512, 1);
+        sk.rig.reset(sk.x, 514, 1);
       });
       setFinalFlame(false);
       setPatrol(false);
+      setRunning(false);
+      setBlocking(false);
       keeper.poseMode = 'AUTO';
       setPoseMode('AUTO');
       keeper.locomotion = 'GROUND_WALK';
@@ -337,7 +420,14 @@ export const AshenKeeperTestLab: React.FC = () => {
       toggleSheetView,
       toggleBackdrop,
       cast: triggerCast,
+      attack: triggerAttack,
+      toggleBlock,
+      dodge: triggerDodge,
+      turn: triggerTurn,
       hit: triggerHit,
+      fall: triggerFall,
+      death: triggerDeath,
+      toggleRun,
       toggleFinalFlame,
       togglePatrol,
       toggleBones,
@@ -358,7 +448,13 @@ export const AshenKeeperTestLab: React.FC = () => {
       else if (code === 'KeyV') toggleSheetView();
       else if (code === 'KeyG') toggleBackdrop();
       else if (code === 'KeyF' || code === 'Space') triggerCast();
+      else if (code === 'KeyK') triggerAttack();
+      else if (code === 'KeyX') toggleBlock();
+      else if (code === 'KeyE') triggerDodge();
+      else if (code === 'KeyU') triggerTurn();
       else if (code === 'KeyH') triggerHit();
+      else if (code === 'KeyN') triggerFall();
+      else if (code === 'KeyM') triggerDeath();
       else if (code === 'KeyT') toggleFinalFlame();
       else if (code === 'KeyP') togglePatrol();
       else if (code === 'KeyB') toggleBones();
@@ -422,7 +518,9 @@ export const AshenKeeperTestLab: React.FC = () => {
           moveInput = stateRef.patrolDir;
         }
 
-        const speed = keeper.locomotion === 'GROUND_WALK' ? 175 : 225;
+        const isRunning = stateRef.running || keys.has('ShiftLeft') || keys.has('ShiftRight');
+        keeper.setRunning(isRunning);
+        const speed = keeper.locomotion === 'GROUND_WALK' ? (isRunning ? 295 : 175) : 225;
         keeper.update(dt, elapsed, moveInput, speed, true);
         keeper.x = Math.max(180, Math.min(LOGICAL_W - 180, keeper.x));
       }
@@ -568,8 +666,16 @@ export const AshenKeeperTestLab: React.FC = () => {
         keeper.render({ ctx, groundY: GROUND_Y, time: elapsed, showBones: stateRef.showBones });
 
         if (stateRef.showBones) {
+          const col = keeper.getColliderBox();
           ctx.save();
           ctx.font = 'bold 11px monospace';
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([5, 4]);
+          ctx.strokeRect(col.x - col.hw, col.y - col.hh, col.hw * 2, col.hh * 2);
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#7dd3fc';
+          ctx.fillText('COLLIDER', col.x - col.hw + 4, col.y - col.hh - 6);
           ctx.strokeStyle = '#ff7b39';
           ctx.lineWidth = 2;
           ctx.beginPath();
@@ -775,20 +881,60 @@ export const AshenKeeperTestLab: React.FC = () => {
         {/* Combat & Physics Actions */}
         <div className="flex flex-wrap items-center justify-center gap-1.5">
           <button
+            onClick={() => actionsRef.current.attack()}
+            className="rounded border border-amber-500/55 bg-amber-700/25 px-2.5 py-1.5 text-xs font-semibold text-amber-100 transition hover:bg-amber-600/35"
+          >
+            Attack (K)
+          </button>
+          <button
             onClick={() => actionsRef.current.cast()}
-            className="rounded border border-orange-500/60 bg-orange-600/25 px-3 py-1.5 text-xs font-semibold text-orange-100 transition hover:bg-orange-500/40"
+            className="rounded border border-orange-500/60 bg-orange-600/25 px-2.5 py-1.5 text-xs font-semibold text-orange-100 transition hover:bg-orange-500/40"
           >
             Cast Fireball (F)
           </button>
           <button
-            onClick={() => actionsRef.current.hit()}
-            className="rounded border border-rose-500/50 bg-rose-600/20 px-3 py-1.5 text-xs font-semibold text-rose-100 transition hover:bg-rose-500/35"
+            onClick={() => actionsRef.current.toggleBlock()}
+            className={`rounded border px-2.5 py-1.5 text-xs font-semibold transition ${
+              blocking
+                ? 'border-indigo-400 bg-indigo-500/35 text-indigo-100'
+                : 'border-amber-500/35 bg-[#121622]/90 text-amber-100 hover:border-indigo-400'
+            }`}
           >
-            Hit Reaction (H)
+            Block (X)
+          </button>
+          <button
+            onClick={() => actionsRef.current.dodge()}
+            className="rounded border border-amber-500/35 bg-[#121622]/90 px-2.5 py-1.5 text-xs font-semibold text-amber-100 transition hover:border-amber-400"
+          >
+            Dodge (E)
+          </button>
+          <button
+            onClick={() => actionsRef.current.turn()}
+            className="rounded border border-amber-500/35 bg-[#121622]/90 px-2.5 py-1.5 text-xs font-semibold text-amber-100 transition hover:border-amber-400"
+          >
+            Turn (U)
+          </button>
+          <button
+            onClick={() => actionsRef.current.hit()}
+            className="rounded border border-rose-500/50 bg-rose-600/20 px-2.5 py-1.5 text-xs font-semibold text-rose-100 transition hover:bg-rose-500/35"
+          >
+            Hit (H)
+          </button>
+          <button
+            onClick={() => actionsRef.current.fall()}
+            className="rounded border border-amber-500/35 bg-[#121622]/90 px-2.5 py-1.5 text-xs font-semibold text-amber-100 transition hover:border-amber-400"
+          >
+            Fall (N)
+          </button>
+          <button
+            onClick={() => actionsRef.current.death()}
+            className="rounded border border-red-500/50 bg-red-900/25 px-2.5 py-1.5 text-xs font-semibold text-red-200 transition hover:bg-red-800/40"
+          >
+            Death (M)
           </button>
           <button
             onClick={() => actionsRef.current.toggleFinalFlame()}
-            className={`rounded border px-3 py-1.5 text-xs font-semibold transition ${
+            className={`rounded border px-2.5 py-1.5 text-xs font-semibold transition ${
               finalFlame
                 ? 'border-orange-400 bg-orange-500/40 text-amber-50 shadow-[0_0_14px_rgba(255,123,57,0.5)]'
                 : 'border-amber-500/35 bg-[#121622]/90 text-amber-100 hover:border-orange-400'
@@ -797,18 +943,28 @@ export const AshenKeeperTestLab: React.FC = () => {
             Final Flame (T): {finalFlame ? 'ON' : 'OFF'}
           </button>
           <button
+            onClick={() => actionsRef.current.toggleRun()}
+            className={`rounded border px-2.5 py-1.5 text-xs font-semibold transition ${
+              running
+                ? 'border-emerald-400 bg-emerald-500/30 text-emerald-100'
+                : 'border-amber-500/35 bg-[#121622]/90 text-amber-100 hover:border-emerald-400'
+            }`}
+          >
+            Run (Shift): {running ? 'ON' : 'OFF'}
+          </button>
+          <button
             onClick={() => actionsRef.current.togglePatrol()}
-            className={`rounded border px-3 py-1.5 text-xs font-semibold transition ${
+            className={`rounded border px-2.5 py-1.5 text-xs font-semibold transition ${
               patrol
                 ? 'border-sky-400 bg-sky-500/30 text-sky-100'
                 : 'border-amber-500/35 bg-[#121622]/90 text-amber-100 hover:border-sky-400'
             }`}
           >
-            Walk Patrol (P): {patrol ? 'ON' : 'OFF'}
+            Patrol (P): {patrol ? 'ON' : 'OFF'}
           </button>
           <button
             onClick={() => actionsRef.current.toggleBones()}
-            className={`rounded border px-3 py-1.5 text-xs font-semibold transition ${
+            className={`rounded border px-2.5 py-1.5 text-xs font-semibold transition ${
               showBones
                 ? 'border-cyan-400 bg-cyan-500/30 text-cyan-100'
                 : 'border-amber-500/35 bg-[#121622]/90 text-amber-100 hover:border-cyan-400'
@@ -818,7 +974,7 @@ export const AshenKeeperTestLab: React.FC = () => {
           </button>
           <button
             onClick={() => actionsRef.current.toggleZoom()}
-            className={`rounded border px-3 py-1.5 text-xs font-semibold transition ${
+            className={`rounded border px-2.5 py-1.5 text-xs font-semibold transition ${
               zoomed
                 ? 'border-amber-400 bg-amber-500/30 text-amber-50'
                 : 'border-amber-500/35 bg-[#121622]/90 text-amber-100 hover:border-amber-400'
@@ -828,16 +984,15 @@ export const AshenKeeperTestLab: React.FC = () => {
           </button>
           <button
             onClick={() => actionsRef.current.reset()}
-            className="rounded border border-slate-500/45 bg-[#121622]/90 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-600/30"
+            className="rounded border border-slate-500/45 bg-[#121622]/90 px-2.5 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-600/30"
           >
             Reset (R)
           </button>
         </div>
 
         <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-amber-100/65">
-          <span><strong className="text-amber-300">A / D</strong> or <strong className="text-amber-300">← / →</strong> Move / Walk</span>
-          <span><strong className="text-amber-300">1–4</strong> Front/Side/Back/Combat</span>
-          <span><strong className="text-amber-300">F / Space</strong> Cast Fireball</span>
+          <span><strong className="text-amber-300">A / D</strong> Move (+ <strong className="text-amber-300">Shift</strong> Run)</span>
+          <span><strong className="text-amber-300">1–4</strong> Poses · <strong className="text-amber-300">K</strong> Attack · <strong className="text-amber-300">F</strong> Fireball · <strong className="text-amber-300">X/E/U/N/M</strong> Guard/Dodge/Turn/Fall/Death</span>
           <span><strong className="text-amber-300">V</strong> 4-Pose Sheet Compare</span>
           <span className="font-mono text-amber-200/70">
             vx={telemetry.vx} · cast=({telemetry.castX}, {telemetry.castY})

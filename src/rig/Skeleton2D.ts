@@ -507,37 +507,37 @@ export function drawConnectedLimb(
   ctx.lineWidth = 1.7;
   ctx.stroke();
 
-  // Directional muscle highlight contour along upper/front edge
+  // Directional glossy ink highlight along lit edge
   ctx.strokeStyle = hiCol;
-  ctx.lineWidth = Math.max(1.4, style.upperWidth * 0.24);
+  ctx.lineWidth = Math.max(1.0, style.upperWidth * 0.16);
   ctx.beginPath();
-  ctx.moveTo(root.x + seg1.nx * style.upperWidth * 0.2, root.y + seg1.ny * style.upperWidth * 0.2);
-  ctx.lineTo(mid.x + seg1.nx * style.upperWidth * 0.16, mid.y + seg1.ny * style.upperWidth * 0.16);
-  ctx.lineTo(end.x + seg2.nx * style.lowerWidth * 0.14, end.y + seg2.ny * style.lowerWidth * 0.14);
+  ctx.moveTo(root.x + seg1.nx * style.upperWidth * 0.24, root.y + seg1.ny * style.upperWidth * 0.24);
+  ctx.lineTo(mid.x + seg1.nx * style.upperWidth * 0.2, mid.y + seg1.ny * style.upperWidth * 0.2);
+  ctx.lineTo(end.x + seg2.nx * style.lowerWidth * 0.18, end.y + seg2.ny * style.lowerWidth * 0.18);
   ctx.stroke();
   void rim;
 
   // Optional cloth wrap (Trainer forearms, Demon Scout shins/wrists)
   if (style.wrapColor) {
-    const [t0, t1] = style.wrapRange ?? [0.32, 0.86];
+    const [t0, t1] = style.wrapRange ?? [0.28, 0.86];
     const p0 = lerpV(mid, end, t0);
     const p1 = lerpV(mid, end, t1);
-    traceTaperedSegment(ctx, p0, p1, style.lowerWidth + 3.2, style.lowerWidth + 3.0, style.lowerWidth + 1.8);
+    traceTaperedSegment(ctx, p0, p1, style.lowerWidth + 3.6, style.lowerWidth + 3.4, style.lowerWidth + 2.2);
     ctx.fillStyle = style.wrapColor;
     ctx.fill();
-    ctx.strokeStyle = '#18110c';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#140d09';
+    ctx.lineWidth = 1.6;
     ctx.stroke();
 
     // Crisscross wrap creases
-    ctx.strokeStyle = 'rgba(22, 14, 10, 0.58)';
-    ctx.lineWidth = 1.25;
+    ctx.strokeStyle = 'rgba(20, 12, 8, 0.65)';
+    ctx.lineWidth = 1.3;
     const dx = end.x - mid.x;
     const dy = end.y - mid.y;
     const nx = -dy / (Math.hypot(dx, dy) || 1);
     const ny = dx / (Math.hypot(dx, dy) || 1);
-    const hw = style.lowerWidth * 0.65;
-    for (let u = t0 + 0.1; u < t1; u += 0.15) {
+    const hw = (style.lowerWidth + 2.5) * 0.52;
+    for (let u = t0 + 0.08; u < t1; u += 0.13) {
       const m = lerpV(mid, end, u);
       ctx.beginPath();
       ctx.moveTo(m.x - nx * hw, m.y - ny * hw);
@@ -548,16 +548,16 @@ export function drawConnectedLimb(
 
   // Optional iron forearm bracer (Recruit B / Demon Guard)
   if (style.ironBracerColor) {
-    const p0 = lerpV(mid, end, 0.26);
-    const p1 = lerpV(mid, end, 0.84);
-    traceTaperedSegment(ctx, p0, p1, style.lowerWidth + 4.4, style.lowerWidth + 4.0, style.lowerWidth + 2.6);
+    const p0 = lerpV(mid, end, 0.24);
+    const p1 = lerpV(mid, end, 0.86);
+    traceTaperedSegment(ctx, p0, p1, style.lowerWidth + 4.8, style.lowerWidth + 4.4, style.lowerWidth + 3.0);
     ctx.fillStyle = style.ironBracerColor;
     ctx.fill();
-    ctx.strokeStyle = '#13161b';
-    ctx.lineWidth = 1.7;
+    ctx.strokeStyle = '#12151a';
+    ctx.lineWidth = 1.8;
     ctx.stroke();
-    // Highlight ridge down center of steel vambrace
-    ctx.strokeStyle = 'rgba(226, 232, 240, 0.35)';
+    // Highlight ridge + rivets down steel vambrace
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.42)';
     ctx.lineWidth = 1.3;
     ctx.beginPath();
     ctx.moveTo(p0.x, p0.y);
@@ -565,22 +565,31 @@ export function drawConnectedLimb(
     ctx.stroke();
   }
 
-  // Optional leather/fur boot (Demon Spearman / Recruit B / Infantry)
+  // Optional leather/fur boot (Demon Spearman)
   if (style.bootColor) {
-    const p0 = lerpV(mid, end, 0.36);
-    traceTaperedSegment(ctx, p0, end, style.lowerWidth + 3.8, style.lowerWidth + 3.4, style.lowerWidth + 1.8);
+    const p0 = lerpV(mid, end, 0.34);
+    traceTaperedSegment(ctx, p0, end, style.lowerWidth + 4.2, style.lowerWidth + 3.8, style.lowerWidth + 2.2);
     ctx.fillStyle = style.bootColor;
     ctx.fill();
     ctx.strokeStyle = '#140d09';
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 1.7;
     ctx.stroke();
 
     if (style.furTrimColor) {
+      const hw = style.lowerWidth * 1.15;
       ctx.fillStyle = style.furTrimColor;
-      ctx.strokeStyle = '#18100b';
+      ctx.strokeStyle = '#160e0a';
       ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.ellipse(p0.x, p0.y, style.lowerWidth * 1.05, style.lowerWidth * 0.56, 0, 0, Math.PI * 2);
+      ctx.moveTo(p0.x - hw, p0.y - 3);
+      ctx.lineTo(p0.x - hw * 0.4, p0.y - 6.5);
+      ctx.lineTo(p0.x + hw * 0.1, p0.y - 4.5);
+      ctx.lineTo(p0.x + hw * 0.65, p0.y - 6.5);
+      ctx.lineTo(p0.x + hw, p0.y - 2);
+      ctx.lineTo(p0.x + hw * 0.85, p0.y + 4);
+      ctx.lineTo(p0.x, p0.y + 5.5);
+      ctx.lineTo(p0.x - hw * 0.85, p0.y + 4);
+      ctx.closePath();
       ctx.fill();
       ctx.stroke();
     }
@@ -593,43 +602,87 @@ export function drawConnectedLimb(
     ctx.strokeStyle = '#111419';
     ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.ellipse(cp.x, cp.y, style.lowerWidth * 0.88, style.lowerWidth * 0.55, 0, 0, Math.PI * 2);
+    ctx.ellipse(cp.x, cp.y, style.lowerWidth * 0.92, style.lowerWidth * 0.58, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     // Little iron spike
     ctx.fillStyle = '#9aa3af';
     ctx.beginPath();
     ctx.moveTo(cp.x - style.lowerWidth * 0.85, cp.y - 2);
-    ctx.lineTo(cp.x - style.lowerWidth * 1.45, cp.y);
+    ctx.lineTo(cp.x - style.lowerWidth * 1.5, cp.y);
     ctx.lineTo(cp.x - style.lowerWidth * 0.85, cp.y + 2);
     ctx.closePath();
     ctx.fill();
   }
 
-  // Protagonist's sacred orange wrist cord
+  // Protagonist's sacred orange wrist cord with knotted ribbon tails
   if (style.wristCordColor) {
-    const wp = lerpV(mid, end, 0.84);
-    ctx.strokeStyle = style.wristCordColor;
-    ctx.lineWidth = style.lowerWidth + 2.5;
+    const wp = lerpV(mid, end, 0.82);
+    const dx = end.x - mid.x;
+    const dy = end.y - mid.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const nx = -dy / d;
+    const ny = dx / d;
+    ctx.strokeStyle = '#180c08';
+    ctx.lineWidth = style.lowerWidth + 4.4;
     ctx.beginPath();
-    ctx.moveTo(wp.x - 1, wp.y - 1);
-    ctx.lineTo(end.x, end.y);
+    ctx.moveTo(wp.x, wp.y);
+    ctx.lineTo(lerp(wp.x, end.x, 0.55), lerp(wp.y, end.y, 0.55));
+    ctx.stroke();
+    ctx.strokeStyle = style.wristCordColor;
+    ctx.lineWidth = style.lowerWidth + 2.2;
+    ctx.beginPath();
+    ctx.moveTo(wp.x, wp.y);
+    ctx.lineTo(lerp(wp.x, end.x, 0.55), lerp(wp.y, end.y, 0.55));
+    ctx.stroke();
+    // Two little dangling orange cord ends
+    ctx.strokeStyle = style.wristCordColor;
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(wp.x + nx * 2, wp.y + ny * 2);
+    ctx.lineTo(wp.x + nx * 6 - 3, wp.y + ny * 6 + 5);
+    ctx.moveTo(wp.x + nx * 2, wp.y + ny * 2);
+    ctx.lineTo(wp.x + nx * 4 + 3, wp.y + ny * 4 + 6);
     ctx.stroke();
   }
 
-  // Blazing fire around ankle/foot (Demon Archer) — powered by FBM flame corona + embers
+  // Blazing fire around ankle/foot (Demon Archer) — crisp illustrated flame tongues + additive glow
   if (style.flamingAnkle) {
     const t = style.time ?? 0;
-    const f1 = Math.sin(t * 16 + end.x * 0.14) * 3.5;
+    const f1 = Math.sin(t * 15 + end.x * 0.2) * 3.5;
+    const f2 = Math.cos(t * 18 + end.x * 0.15) * 3.0;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    const g = ctx.createRadialGradient(end.x, end.y - 10, 2, end.x, end.y - 10, 22);
-    g.addColorStop(0, 'rgba(255, 240, 170, 0.92)');
-    g.addColorStop(0.45, 'rgba(255, 118, 28, 0.72)');
+    const g = ctx.createRadialGradient(end.x, end.y - 8, 2, end.x, end.y - 8, 20);
+    g.addColorStop(0, 'rgba(255, 238, 168, 0.85)');
+    g.addColorStop(0.5, 'rgba(255, 110, 24, 0.58)');
     g.addColorStop(1, 'rgba(180, 24, 10, 0)');
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.ellipse(end.x, end.y - 12 + f1 * 0.3, 14, 20, 0, 0, Math.PI * 2);
+    ctx.ellipse(end.x, end.y - 10, 14, 18, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    ctx.fillStyle = '#ff6b1e';
+    ctx.strokeStyle = '#330c05';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(end.x - 9, end.y + 1);
+    ctx.quadraticCurveTo(end.x - 12, end.y - 12, end.x - 6 + f1 * 0.4, end.y - 21 + f2);
+    ctx.quadraticCurveTo(end.x - 2, end.y - 12, end.x, end.y - 25 - f1);
+    ctx.quadraticCurveTo(end.x + 4, end.y - 13, end.x + 8 - f2 * 0.4, end.y - 19 + f1);
+    ctx.quadraticCurveTo(end.x + 12, end.y - 9, end.x + 10, end.y + 1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffe588';
+    ctx.beginPath();
+    ctx.moveTo(end.x - 4, end.y);
+    ctx.quadraticCurveTo(end.x - 2, end.y - 10, end.x + f1 * 0.25, end.y - 16 - f2 * 0.5);
+    ctx.quadraticCurveTo(end.x + 3, end.y - 9, end.x + 5, end.y);
+    ctx.closePath();
     ctx.fill();
     ctx.restore();
   }

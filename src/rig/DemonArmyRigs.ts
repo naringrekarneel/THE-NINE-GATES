@@ -45,12 +45,12 @@ const DEMON_PROFILES: Record<DemonRole, LocomotionProfile> = {
     armSwing: 18,
     hunch: 11,
     baseStanceHalf: 18,
-    upperLegLen: 38,
-    lowerLegLen: 39,
+    upperLegLen: 34,
+    lowerLegLen: 34,
     upperArmLen: 27,
     lowerArmLen: 26,
-    torsoLen: 52,
-    neckLen: 7,
+    torsoLen: 46,
+    neckLen: 5,
   },
   alpha_scout: {
     strideLen: 28,
@@ -62,12 +62,12 @@ const DEMON_PROFILES: Record<DemonRole, LocomotionProfile> = {
     armSwing: 20,
     hunch: 12,
     baseStanceHalf: 18,
-    upperLegLen: 40,
-    lowerLegLen: 41,
+    upperLegLen: 36,
+    lowerLegLen: 36,
     upperArmLen: 28,
     lowerArmLen: 27,
-    torsoLen: 55,
-    neckLen: 7,
+    torsoLen: 49,
+    neckLen: 5,
   },
   spearman: {
     strideLen: 24,
@@ -79,12 +79,12 @@ const DEMON_PROFILES: Record<DemonRole, LocomotionProfile> = {
     armSwing: 13,
     hunch: 2,
     baseStanceHalf: 17,
-    upperLegLen: 45,
-    lowerLegLen: 45,
+    upperLegLen: 39,
+    lowerLegLen: 39,
     upperArmLen: 30,
     lowerArmLen: 29,
-    torsoLen: 66,
-    neckLen: 8,
+    torsoLen: 57,
+    neckLen: 6,
   },
   archer: {
     strideLen: 25,
@@ -96,12 +96,12 @@ const DEMON_PROFILES: Record<DemonRole, LocomotionProfile> = {
     armSwing: 15,
     hunch: 4,
     baseStanceHalf: 16,
-    upperLegLen: 44,
-    lowerLegLen: 44,
+    upperLegLen: 38,
+    lowerLegLen: 38,
     upperArmLen: 29,
     lowerArmLen: 28,
-    torsoLen: 62,
-    neckLen: 8,
+    torsoLen: 54,
+    neckLen: 6,
   },
   guard: {
     strideLen: 22,
@@ -113,11 +113,11 @@ const DEMON_PROFILES: Record<DemonRole, LocomotionProfile> = {
     armSwing: 12,
     hunch: 6,
     baseStanceHalf: 22,
-    upperLegLen: 48,
-    lowerLegLen: 49,
+    upperLegLen: 42,
+    lowerLegLen: 43,
     upperArmLen: 35,
     lowerArmLen: 34,
-    torsoLen: 74,
+    torsoLen: 65,
     neckLen: 8,
   },
 };
@@ -384,7 +384,10 @@ export class DemonCharacterRig {
     const lArmIK = solveTwoBoneIK(lShoulder, lHandTarget, p.upperArmLen, p.lowerArmLen, 1);
 
     const neck: Vec2 = { x: chestX + 2, y: chestY - p.neckLen };
-    const headPos: Vec2 = { x: neck.x + Math.sin(headPitch) * 10, y: neck.y - 14 };
+    const headPos: Vec2 = {
+      x: neck.x + Math.sin(headPitch) * 10,
+      y: neck.y - (this.role === 'guard' ? 22 : 18),
+    };
 
     // Update Archer exact world-space arrow release socket
     if (this.role === 'archer') {
@@ -443,36 +446,26 @@ export class DemonCharacterRig {
       ctx.globalAlpha = alpha;
     }
 
-    // Heavy anatomical musculature per demon archetype (ZERO generic stick limbs!)
-    const thighW = this.role === 'guard' ? 18.5 : this.role === 'spearman' ? 13.0 : this.role === 'archer' ? 11.2 : 10.2;
-    const calfW = this.role === 'guard' ? 13.2 : this.role === 'spearman' ? 9.4 : this.role === 'archer' ? 8.2 : 7.4;
-    const bicepW = this.role === 'guard' ? 16.0 : this.role === 'spearman' ? 11.4 : 9.4;
-    const forearmW = this.role === 'guard' ? 12.6 : this.role === 'spearman' ? 8.8 : 7.2;
+    // Stickman Demon Soldiers proportions (sleek black inked stick limbs matching demon_soldiers.jpg & assets/*)
+    const thighW = this.role === 'guard' ? 8.4 : this.role === 'spearman' ? 6.2 : 5.4;
+    const calfW = this.role === 'guard' ? 7.0 : this.role === 'spearman' ? 5.2 : 4.5;
+    const bicepW = this.role === 'guard' ? 8.0 : this.role === 'spearman' ? 6.0 : 5.2;
+    const forearmW = this.role === 'guard' ? 6.6 : this.role === 'spearman' ? 5.0 : 4.4;
 
-    const fleshBase =
-      this.role === 'guard'
-        ? '#7a6c64'
-        : this.role === 'spearman'
-        ? '#4c3834'
-        : this.role === 'archer'
-        ? '#2a2220'
-        : '#362b2a';
-    const fleshHi = this.role === 'guard' ? '#a6968c' : this.role === 'spearman' ? '#70544d' : '#524341';
-    const clothCol = this.role === 'archer' ? '#2c2422' : this.role === 'spearman' ? '#5e2820' : fleshBase;
-    const dClawCol = this.role === 'guard' ? '#6e6058' : '#3d312f';
+    const stickBlack = '#0e0b0d';
+    const stickHi = '#322b33';
+    const dClawCol = this.role === 'guard' ? '#181314' : '#120d0e';
 
-    // 1. Back Leg & Clawed/Booted Foot
+    // 1. Back Leg & Clawed/Booted Stickman Foot
     drawConnectedLimb(ctx, lHip, lLegIK.mid, lLegIK.end, {
       upperWidth: thighW,
       lowerWidth: calfW,
-      upperColor: this.role === 'spearman' || this.role === 'archer' ? clothCol : fleshBase,
-      lowerColor: fleshBase,
-      highlightColor: fleshHi,
-      textureKind: this.role === 'guard' ? 'bone' : 'leather',
-      wrapColor: this.role === 'scout' || this.role === 'alpha_scout' ? '#7b634a' : undefined,
-      bootColor: this.role === 'spearman' ? '#6d5139' : undefined,
-      furTrimColor: this.role === 'spearman' ? '#b39570' : undefined,
-      kneeGuardColor: this.role === 'guard' ? '#5c6470' : undefined,
+      upperColor: stickBlack,
+      lowerColor: stickBlack,
+      highlightColor: stickHi,
+      wrapColor: this.role === 'scout' || this.role === 'alpha_scout' ? '#9c7a56' : undefined,
+      bootColor: this.role === 'spearman' ? '#7a593d' : undefined,
+      furTrimColor: this.role === 'spearman' ? '#bfa17a' : undefined,
       ironCuff: this.role === 'guard',
       flamingAnkle: !fast && this.role === 'archer',
       time,
@@ -481,9 +474,9 @@ export class DemonCharacterRig {
       ctx,
       lLegIK.end,
       lFootPitch,
-      this.role === 'guard' ? 19 : 15,
-      this.role === 'guard' ? 7.2 : 5.6,
-      this.role === 'spearman' ? '#5c432e' : '#261e1d',
+      this.role === 'guard' ? 18 : 14,
+      this.role === 'guard' ? 6.6 : 5.4,
+      this.role === 'spearman' ? '#634730' : stickBlack,
       this.role === 'scout' || this.role === 'alpha_scout'
     );
 
@@ -491,18 +484,24 @@ export class DemonCharacterRig {
     drawConnectedLimb(ctx, rShoulder, rArmIK.mid, rArmIK.end, {
       upperWidth: bicepW,
       lowerWidth: forearmW,
-      upperColor: this.role === 'archer' ? '#2e2523' : fleshBase,
-      lowerColor: fleshBase,
-      highlightColor: fleshHi,
-      textureKind: fast ? undefined : 'leather',
-      wrapColor: this.role === 'scout' || this.role === 'alpha_scout' ? '#7b634a' : undefined,
-      ironBracerColor: this.role === 'guard' ? '#646d7a' : undefined,
+      upperColor: stickBlack,
+      lowerColor: stickBlack,
+      highlightColor: stickHi,
+      wrapColor: this.role === 'scout' || this.role === 'alpha_scout' ? '#9c7a56' : undefined,
+      ironBracerColor: this.role === 'guard' ? '#69717e' : undefined,
     });
 
     if (this.role !== 'archer') {
       this.drawPrimaryWeapon(ctx, rArmIK.end, weaponAngle + this.weaponSpring.value * 0.25, time, fast);
     }
-    drawSculptedHand(ctx, rArmIK.end, weaponAngle, this.role === 'guard' ? 5.6 : 4.2, true, dClawCol);
+    drawSculptedHand(
+      ctx,
+      rArmIK.end,
+      weaponAngle,
+      this.role === 'guard' ? 5.6 : 4.2,
+      this.role === 'scout' || this.role === 'alpha_scout',
+      dClawCol
+    );
 
     // 3. Torso / Armor / Ribs
     this.drawDemonTorso(ctx, hipX, hipY, chestX, chestY, time, fast);
@@ -511,14 +510,12 @@ export class DemonCharacterRig {
     drawConnectedLimb(ctx, rHip, rLegIK.mid, rLegIK.end, {
       upperWidth: thighW,
       lowerWidth: calfW,
-      upperColor: this.role === 'spearman' || this.role === 'archer' ? clothCol : fleshBase,
-      lowerColor: fleshBase,
-      highlightColor: fleshHi,
-      textureKind: fast ? undefined : this.role === 'guard' ? 'bone' : 'leather',
-      wrapColor: this.role === 'scout' || this.role === 'alpha_scout' ? '#7b634a' : undefined,
-      bootColor: this.role === 'spearman' ? '#785a40' : undefined,
-      furTrimColor: this.role === 'spearman' ? '#bda07b' : undefined,
-      kneeGuardColor: this.role === 'guard' ? '#6c7582' : undefined,
+      upperColor: stickBlack,
+      lowerColor: stickBlack,
+      highlightColor: stickHi,
+      wrapColor: this.role === 'scout' || this.role === 'alpha_scout' ? '#9c7a56' : undefined,
+      bootColor: this.role === 'spearman' ? '#825f41' : undefined,
+      furTrimColor: this.role === 'spearman' ? '#c4a67e' : undefined,
       ironCuff: this.role === 'guard',
       flamingAnkle: !fast && this.role === 'archer',
       time,
@@ -527,19 +524,19 @@ export class DemonCharacterRig {
       ctx,
       rLegIK.end,
       rFootPitch,
-      this.role === 'guard' ? 19 : 15,
-      this.role === 'guard' ? 7.2 : 5.6,
-      this.role === 'spearman' ? '#684c35' : '#261e1d',
+      this.role === 'guard' ? 18 : 14,
+      this.role === 'guard' ? 6.6 : 5.4,
+      this.role === 'spearman' ? '#6b4d34' : stickBlack,
       this.role === 'scout' || this.role === 'alpha_scout'
     );
 
-    // 5. Muscular Neck + Head / Helmet / Hood
-    drawConnectedLimb(ctx, { x: chestX, y: chestY }, neck, headPos, {
-      upperWidth: this.role === 'guard' ? 14 : 9.2,
-      lowerWidth: this.role === 'guard' ? 12.5 : 8.5,
-      upperColor: fleshBase,
-      lowerColor: fleshBase,
-      highlightColor: fleshHi,
+    // 5. Stickman Neck + Iconic Expressive Bone-White Skull Head
+    drawConnectedLimb(ctx, { x: chestX, y: chestY }, neck, { x: headPos.x, y: headPos.y + 8 }, {
+      upperWidth: this.role === 'guard' ? 8.2 : 5.6,
+      lowerWidth: this.role === 'guard' ? 7.6 : 5.2,
+      upperColor: stickBlack,
+      lowerColor: stickBlack,
+      highlightColor: stickHi,
     });
     this.drawDemonHead(ctx, headPos, headPitch, time);
 
@@ -547,14 +544,20 @@ export class DemonCharacterRig {
     drawConnectedLimb(ctx, lShoulder, lArmIK.mid, lArmIK.end, {
       upperWidth: bicepW,
       lowerWidth: forearmW,
-      upperColor: this.role === 'archer' ? '#2e2523' : fleshBase,
-      lowerColor: fleshBase,
-      highlightColor: fleshHi,
-      textureKind: fast ? undefined : 'leather',
-      wrapColor: this.role === 'scout' || this.role === 'alpha_scout' ? '#7b634a' : undefined,
-      ironBracerColor: this.role === 'guard' ? '#646d7a' : undefined,
+      upperColor: stickBlack,
+      lowerColor: stickBlack,
+      highlightColor: stickHi,
+      wrapColor: this.role === 'scout' || this.role === 'alpha_scout' ? '#9c7a56' : undefined,
+      ironBracerColor: this.role === 'guard' ? '#69717e' : undefined,
     });
-    drawSculptedHand(ctx, lArmIK.end, 0.2, this.role === 'guard' ? 5.6 : 4.2, true, dClawCol);
+    drawSculptedHand(
+      ctx,
+      lArmIK.end,
+      0.2,
+      this.role === 'guard' ? 5.6 : 4.2,
+      this.role === 'scout' || this.role === 'alpha_scout',
+      dClawCol
+    );
 
     if (this.role === 'scout' || this.role === 'alpha_scout') {
       this.drawSerratedDagger(ctx, lArmIK.end, 2.55);
@@ -686,7 +689,9 @@ export class DemonCharacterRig {
     ctx.stroke();
     ctx.restore();
 
-    drawCachedPart(ctx, part, midX, midY + 3, tilt, 1.08, 1.2);
+    const scaleY = this.role === 'guard' ? 1.02 : this.role === 'spearman' ? 0.98 : 0.94;
+    const offsetY = this.role === 'guard' ? 3 : 4;
+    drawCachedPart(ctx, part, midX, midY + offsetY, tilt, 1.04, scaleY);
 
     // Extra animated flame wisp on Archer's quiver arrows
     if (this.role === 'archer' && !fast) {
@@ -695,106 +700,116 @@ export class DemonCharacterRig {
   }
 
   private drawDemonHead(ctx: CanvasRenderingContext2D, pos: Vec2, pitch: number, time: number): void {
-    const r = this.role === 'guard' ? 18.5 : this.role === 'spearman' ? 15.0 : this.role === 'archer' ? 14.5 : 15.2;
+    // Large expressive Stickman Demon skull proportions matching demon_soldiers.jpg & assets/*
+    const r = this.role === 'guard' ? 24.5 : this.role === 'spearman' ? 21.5 : this.role === 'archer' ? 20.5 : 20.5;
     ctx.save();
     ctx.translate(pos.x, pos.y);
     ctx.rotate(pitch);
 
     if (this.role === 'archer') {
-      // Pointed ragged charcoal cowl hood casting deep face shadow + blazing outward curved horns + bright amber-gold flame eyes!
-      ctx.fillStyle = '#241d1c';
+      // Pointed ragged charcoal cowl hood casting deep shadow + blazing outward curved horns + bright amber-gold flame eyes!
+      ctx.fillStyle = '#261e1d';
       ctx.strokeStyle = '#0d0909';
-      ctx.lineWidth = 2.6;
+      ctx.lineWidth = 2.8;
       ctx.beginPath();
-      ctx.moveTo(-r - 7, 10);
-      ctx.quadraticCurveTo(-r - 9, -r - 8, 1, -r - 12);
-      ctx.quadraticCurveTo(r + 6, -r - 5, r + 5, 2);
-      ctx.quadraticCurveTo(2, 14, -r - 7, 10);
+      ctx.moveTo(-r - 8, 12);
+      ctx.quadraticCurveTo(-r - 10, -r - 10, 1, -r - 14);
+      ctx.quadraticCurveTo(r + 7, -r - 6, r + 6, 3);
+      ctx.quadraticCurveTo(2, 16, -r - 8, 12);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Deep dark face recess & subtle pale chin edge
+      // Deep dark face recess & subtle pale ivory cheek/chin curve
       ctx.fillStyle = '#140e0d';
       ctx.beginPath();
-      ctx.ellipse(2, 1.5, r * 0.72, r * 0.76, 0, 0, Math.PI * 2);
+      ctx.ellipse(2, 2, r * 0.72, r * 0.76, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#cbbcad';
+      ctx.fillStyle = '#e8dfd1';
       ctx.beginPath();
-      ctx.arc(3, 5, r * 0.48, 0.1, Math.PI - 0.1);
+      ctx.arc(3.5, 5.5, r * 0.56, 0.08, Math.PI - 0.08);
       ctx.fill();
 
       // Hood brim shadow across upper forehead
-      ctx.fillStyle = '#2d2422';
+      ctx.fillStyle = '#302624';
       ctx.beginPath();
-      ctx.moveTo(-r - 5, 3);
-      ctx.quadraticCurveTo(3, -10, r + 5, -1);
-      ctx.lineTo(2, -r - 10);
+      ctx.moveTo(-r - 6, 4);
+      ctx.quadraticCurveTo(4, -12, r + 6, -1);
+      ctx.lineTo(2, -r - 12);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
       // Outward sweeping blazing molten horns piercing through hood!
       [-1, 1].forEach((side) => {
-        const bx = side < 0 ? -4 : 6;
+        const bx = side < 0 ? -5 : 8;
         ctx.save();
-        const hg = ctx.createLinearGradient(bx, -r + 4, bx + side * 14, -r - 20);
+        const hg = ctx.createLinearGradient(bx, -r + 5, bx + side * 18, -r - 26);
         hg.addColorStop(0, '#c22e14');
         hg.addColorStop(0.55, '#ff7b28');
         hg.addColorStop(1, '#ffe484');
         ctx.fillStyle = hg;
         ctx.strokeStyle = '#380b06';
-        ctx.lineWidth = 1.6;
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
-        ctx.moveTo(bx - 3.5, -r + 4);
-        ctx.quadraticCurveTo(bx + side * 15, -r - 4, bx + side * 11, -r - 21 + Math.sin(time * 12 + side) * 2);
-        ctx.quadraticCurveTo(bx + side * 5, -r - 8, bx + 3.5, -r + 4);
+        ctx.moveTo(bx - 4.2, -r + 5);
+        ctx.quadraticCurveTo(bx + side * 19, -r - 5, bx + side * 14, -r - 25 + Math.sin(time * 12 + side) * 2.2);
+        ctx.quadraticCurveTo(bx + side * 6, -r - 10, bx + 4.2, -r + 5);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
         ctx.restore();
       });
 
-      // Fierce golden-orange flame eyes staring from the shadowed hood!
+      // Huge fierce golden-orange flame eyes staring from shadowed hood!
       ctx.save();
       ctx.fillStyle = '#ff9836';
+      ctx.strokeStyle = '#140806';
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.ellipse(3, 0, 4.5, 2.8, 0.28, 0, Math.PI * 2);
-      ctx.ellipse(11, 0, 4.5, 2.8, -0.28, 0, Math.PI * 2);
+      ctx.ellipse(4.5, 0.5, 5.6, 3.5, 0.28, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#fff8c8';
+      ctx.stroke();
       ctx.beginPath();
-      ctx.arc(3.5, 0, 1.6, 0, Math.PI * 2);
-      ctx.arc(11, 0, 1.6, 0, Math.PI * 2);
+      ctx.ellipse(14.5, 0.5, 5.6, 3.5, -0.28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fff9d6';
+      ctx.beginPath();
+      ctx.arc(5.0, 0.5, 2.0, 0, Math.PI * 2);
+      ctx.arc(14.5, 0.5, 2.0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
       ctx.restore();
       return;
     }
 
-    // Sculpted semi-realistic pale bone skull with 3D shading (zero expensive per-frame clip mask)
-    const skGrad = ctx.createRadialGradient(r * 0.25, -r * 0.25, 2, -r * 0.1, 0, r * 1.15);
-    skGrad.addColorStop(0, '#f4ece2');
-    skGrad.addColorStop(0.65, '#dfd3c4');
-    skGrad.addColorStop(1, '#a99582');
+    // Expressive bone-white Stickman Demon skull with crisp ink outline & crescent shade
+    const skGrad = ctx.createRadialGradient(r * 0.28, -r * 0.25, 3, -r * 0.15, 0, r * 1.2);
+    skGrad.addColorStop(0, '#f8f3eb');
+    skGrad.addColorStop(0.68, '#ebe2d4');
+    skGrad.addColorStop(1, '#c3b29e');
     ctx.fillStyle = skGrad;
     ctx.strokeStyle = '#140d0a';
-    ctx.lineWidth = 2.6;
-    traceOrganicHead(ctx, 0, 0, r * (this.role === 'guard' ? 1.06 : 0.96), r * 1.02, this.role === 'guard' ? 0.9 : 0.78);
+    ctx.lineWidth = 2.8;
+    traceOrganicHead(ctx, 0, 0, r * (this.role === 'guard' ? 1.06 : 1.02), r * 0.96, this.role === 'guard' ? 0.92 : 0.84);
     ctx.fill();
     ctx.stroke();
 
-    // Sweeping outward crescent bull/demon horns (NEVER straight rabbit ears!)
-    const hornReachX = this.role === 'guard' ? 28 : this.role === 'spearman' ? 18 : 16;
-    const hornPeakY = this.role === 'guard' ? 26 : 16;
-    const hornBaseW = this.role === 'guard' ? 7.5 : 4.4;
+    // Sweeping outward crescent bull/demon horns with ring ridges on Guard
+    const hornReachX = this.role === 'guard' ? 32 : this.role === 'spearman' ? 20 : 18;
+    const hornPeakY = this.role === 'guard' ? 28 : 17;
+    const hornBaseW = this.role === 'guard' ? 8.5 : 5.2;
     [-1, 1].forEach((side) => {
-      ctx.fillStyle = this.role === 'spearman' ? '#7b6f66' : '#9c8774';
+      const hg = ctx.createLinearGradient(0, -r * 0.5, side * hornReachX, -r - hornPeakY);
+      hg.addColorStop(0, this.role === 'spearman' ? '#7b6f66' : '#b29e87');
+      hg.addColorStop(1, '#635345');
+      ctx.fillStyle = hg;
       ctx.strokeStyle = '#140d0a';
-      ctx.lineWidth = 2.1;
+      ctx.lineWidth = 2.2;
       const rootX = side * (r * 0.62);
-      const rootY = -r * 0.56;
-      const tipX = side * (r * 0.55 + hornReachX * 0.58);
+      const rootY = -r * 0.52;
+      const tipX = side * (r * 0.58 + hornReachX * 0.56);
       const tipY = -r - hornPeakY;
       ctx.beginPath();
       ctx.moveTo(rootX - side * 2, rootY);
@@ -806,72 +821,85 @@ export class DemonCharacterRig {
     });
 
     if (this.role === 'spearman') {
-      // Heavy riveted iron Spangenhelm covering entire brow with thick rim & nasal bar
-      ctx.fillStyle = '#6f7885';
+      // Riveted iron Spangenhelm with central crest, brow band & nasal bar (demon_soldiers.jpg!)
+      ctx.fillStyle = '#737c8a';
       ctx.strokeStyle = '#12151a';
-      ctx.lineWidth = 2.4;
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.arc(0, -1.5, r + 2.2, Math.PI * 1.02, -0.02, false);
+      ctx.arc(0, -2, r + 2.4, Math.PI * 1.02, -0.02, false);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = '#4c535f';
-      ctx.fillRect(-r - 2.5, -4, (r + 2.5) * 2, 4.5);
-      ctx.strokeRect(-r - 2.5, -4, (r + 2.5) * 2, 4.5);
+      // Central helm crest strip + rivets
+      ctx.fillStyle = '#5c6470';
+      ctx.fillRect(-2.5, -r - 4, 6, r + 2);
+      ctx.strokeRect(-2.5, -r - 4, 6, r + 2);
+
+      // Brow rim + nasal guard
+      ctx.fillStyle = '#4e5561';
+      ctx.fillRect(-r - 2.5, -5, (r + 2.5) * 2, 5.2);
+      ctx.strokeRect(-r - 2.5, -5, (r + 2.5) * 2, 5.2);
       ctx.fillStyle = '#68707d';
-      ctx.fillRect(4.5, -2.5, 3.8, 11.5);
-      ctx.strokeRect(4.5, -2.5, 3.8, 11.5);
+      ctx.fillRect(6.5, -3.5, 4.4, 13);
+      ctx.strokeRect(6.5, -3.5, 4.4, 13);
     }
 
-    // Angry brows & brow veins on Guard
+    // Angry brow creases + Guard brow anger vein mark
     ctx.strokeStyle = '#140d0a';
-    ctx.lineWidth = 2.0;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.moveTo(0, -3.5);
-    ctx.lineTo(6.5, -1.2);
-    ctx.moveTo(8, -1.2);
-    ctx.lineTo(13.5, -3.5);
+    ctx.moveTo(0, -4.5);
+    ctx.lineTo(8.2, -1.6);
+    ctx.moveTo(10.5, -1.6);
+    ctx.lineTo(17.5, -4.5);
     ctx.stroke();
+    if (this.role === 'guard') {
+      ctx.strokeStyle = 'rgba(28, 18, 15, 0.72)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(2, -12);
+      ctx.lineTo(4, -9);
+      ctx.lineTo(7, -11);
+      ctx.stroke();
+    }
 
-    // Glowing Crimson Demon Eyes
+    // Large glowing crimson Demon Eyes
     ctx.fillStyle = '#1a0808';
     ctx.beginPath();
-    ctx.ellipse(3, 1.5, 4.6, 2.8, 0.25, 0, Math.PI * 2);
-    ctx.ellipse(11, 1.5, 4.6, 2.8, -0.25, 0, Math.PI * 2);
+    ctx.ellipse(4.0, 2.0, 5.4, 3.3, 0.25, 0, Math.PI * 2);
+    ctx.ellipse(14.5, 2.0, 5.4, 3.3, -0.25, 0, Math.PI * 2);
     ctx.fill();
-    ctx.save();
     ctx.fillStyle = '#ff3b22';
     ctx.beginPath();
-    ctx.ellipse(3, 1.5, 3.0, 1.8, 0.25, 0, Math.PI * 2);
-    ctx.ellipse(11, 1.5, 3.0, 1.8, -0.25, 0, Math.PI * 2);
+    ctx.ellipse(4.0, 2.0, 3.8, 2.2, 0.25, 0, Math.PI * 2);
+    ctx.ellipse(14.5, 2.0, 3.8, 2.2, -0.25, 0, Math.PI * 2);
     ctx.fill();
-    ctx.restore();
 
-    // Jagged fang mouth (Scout & Guard!)
+    // Jagged fang grin (Scout) or heavy underbite tusk jaw (Guard)
     if (this.role === 'scout' || this.role === 'alpha_scout' || this.role === 'guard') {
       ctx.fillStyle = '#1e0e0d';
       ctx.strokeStyle = '#140b09';
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 2.0;
       ctx.beginPath();
-      ctx.roundRect(1, 7, 12.5, 6, 2);
+      ctx.roundRect(1.5, 9.2, 15.5, 6.8, 2.4);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#f5eee4';
-      [3, 7, 11].forEach((tx, idx) => {
+      ctx.fillStyle = '#f8f2e8';
+      [4, 9.2, 14.5].forEach((tx, idx) => {
         ctx.beginPath();
-        ctx.moveTo(tx - 1.8, 13);
-        ctx.lineTo(tx, this.role === 'guard' && idx !== 1 ? 6.5 : 8);
-        ctx.lineTo(tx + 1.8, 13);
+        ctx.moveTo(tx - 2.2, 16);
+        ctx.lineTo(tx, this.role === 'guard' && idx !== 1 ? 7.8 : 9.8);
+        ctx.lineTo(tx + 2.2, 16);
         ctx.closePath();
         ctx.fill();
       });
     } else {
-      ctx.strokeStyle = '#140b09';
-      ctx.lineWidth = 2.0;
+      ctx.strokeStyle = '#140d0a';
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.moveTo(2.5, 8.5);
-      ctx.lineTo(10.5, 8.5);
+      ctx.moveTo(3.5, 11);
+      ctx.lineTo(13.5, 11);
       ctx.stroke();
     }
 

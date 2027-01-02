@@ -51,12 +51,12 @@ const HUMAN_PROFILES: Record<HumanRole, LocomotionProfile> = {
     armSwing: 14,
     hunch: 5,
     baseStanceHalf: 15,
-    upperLegLen: 41,
-    lowerLegLen: 41,
+    upperLegLen: 36,
+    lowerLegLen: 36,
     upperArmLen: 29,
     lowerArmLen: 28,
-    torsoLen: 63,
-    neckLen: 8,
+    torsoLen: 55,
+    neckLen: 6,
   },
   trainer: {
     strideLen: 25,
@@ -68,12 +68,12 @@ const HUMAN_PROFILES: Record<HumanRole, LocomotionProfile> = {
     armSwing: 10,
     hunch: 0,
     baseStanceHalf: 16,
-    upperLegLen: 46,
-    lowerLegLen: 46,
+    upperLegLen: 40,
+    lowerLegLen: 40,
     upperArmLen: 31,
     lowerArmLen: 30,
-    torsoLen: 68,
-    neckLen: 9,
+    torsoLen: 60,
+    neckLen: 7,
   },
   recruit_a: {
     strideLen: 27,
@@ -85,12 +85,12 @@ const HUMAN_PROFILES: Record<HumanRole, LocomotionProfile> = {
     armSwing: 16,
     hunch: 2,
     baseStanceHalf: 17,
-    upperLegLen: 43,
-    lowerLegLen: 43,
+    upperLegLen: 38,
+    lowerLegLen: 38,
     upperArmLen: 30,
     lowerArmLen: 29,
-    torsoLen: 64,
-    neckLen: 8,
+    torsoLen: 56,
+    neckLen: 6,
   },
   recruit_b: {
     strideLen: 23,
@@ -102,12 +102,12 @@ const HUMAN_PROFILES: Record<HumanRole, LocomotionProfile> = {
     armSwing: 12,
     hunch: 3,
     baseStanceHalf: 20,
-    upperLegLen: 42,
-    lowerLegLen: 42,
+    upperLegLen: 37,
+    lowerLegLen: 37,
     upperArmLen: 31,
     lowerArmLen: 30,
-    torsoLen: 66,
-    neckLen: 7,
+    torsoLen: 58,
+    neckLen: 5,
   },
   soldier: {
     strideLen: 23,
@@ -119,12 +119,12 @@ const HUMAN_PROFILES: Record<HumanRole, LocomotionProfile> = {
     armSwing: 12,
     hunch: 2,
     baseStanceHalf: 16,
-    upperLegLen: 42,
-    lowerLegLen: 42,
+    upperLegLen: 37,
+    lowerLegLen: 37,
     upperArmLen: 29,
     lowerArmLen: 28,
-    torsoLen: 64,
-    neckLen: 8,
+    torsoLen: 56,
+    neckLen: 6,
   },
 };
 
@@ -188,8 +188,8 @@ export class HumanCharacterRig {
     this.clothSpring.update(safeDt, drag, 40, 5.4, 0.85);
     this.weaponSpring.update(safeDt, -clamp(vx * 0.0012, -0.3, 0.3), 44, 6.2, 0.6);
 
-    const anchorX = x - facing * 15 * this.scale;
-    const anchorY = y - (this.profile.upperLegLen + this.profile.lowerLegLen + this.profile.torsoLen - 4) * this.scale;
+    const anchorX = x - facing * 18 * this.scale;
+    const anchorY = y - (this.profile.upperLegLen + this.profile.lowerLegLen + this.profile.torsoLen + 10) * this.scale;
     this.tailChain.update(safeDt, anchorX, anchorY, -vx * 0.8 + Math.sin(time * 3.1) * 28);
   }
 
@@ -409,7 +409,10 @@ export class HumanCharacterRig {
     const lArmIK = solveTwoBoneIK(lShoulder, lHandTarget, p.upperArmLen, p.lowerArmLen, 1);
 
     const neck: Vec2 = { x: chestX + 1, y: chestY - p.neckLen };
-    const headPos: Vec2 = { x: neck.x + Math.sin(headPitch) * 10, y: neck.y - 14 };
+    const headPos: Vec2 = {
+      x: neck.x + Math.sin(headPitch) * 10,
+      y: neck.y - (this.role === 'recruit_b' ? 20 : 18),
+    };
 
     // Verlet cloth ribbons (Turban tail / Trainer cowl)
     if (this.role === 'protagonist' || this.role === 'recruit_a' || this.role === 'trainer') {
@@ -440,116 +443,91 @@ export class HumanCharacterRig {
       ctx.globalCompositeOperation = 'source-over';
     }
 
-    // Muscular sleeved & trousered human proportions (ZERO thin black stick limbs!)
-    const thighW = this.role === 'recruit_b' ? 16.0 : this.role === 'trainer' ? 13.5 : 12.2;
-    const calfW = this.role === 'recruit_b' ? 11.8 : this.role === 'trainer' ? 9.8 : 8.8;
-    const bicepW = this.role === 'recruit_b' ? 13.8 : this.role === 'trainer' ? 11.8 : 10.4;
-    const forearmW = this.role === 'recruit_b' ? 11.0 : 8.4;
+    // Iconic Stickman Prototype limbs (sleek glossy black inked stick limbs matching charactersdesign/* & assets/*)
+    const thighW = this.role === 'recruit_b' ? 7.2 : 5.8;
+    const calfW = this.role === 'recruit_b' ? 6.0 : 4.8;
+    const bicepW = this.role === 'recruit_b' ? 6.8 : 5.4;
+    const forearmW = this.role === 'recruit_b' ? 5.8 : 4.6;
 
-    const skinTone = this.role === 'protagonist' ? '#cba387' : this.role === 'trainer' ? '#b08b72' : '#c0987c';
-    const pantCol =
-      this.role === 'trainer'
-        ? '#202b38'
-        : this.role === 'recruit_b'
-        ? '#453b2d'
-        : this.role === 'soldier'
-        ? '#35404f'
-        : '#362d28';
-    const sleeveCol =
-      this.role === 'protagonist'
-        ? '#a44735'
-        : this.role === 'trainer'
-        ? '#273545'
-        : this.role === 'recruit_a'
-        ? '#9c4030'
-        : this.role === 'recruit_b'
-        ? '#69593e'
-        : '#5e503d';
+    const stickBlack = '#0e0c10';
+    const stickHi = '#322d38';
 
-    // 1. Back Leg & Sculpted Leather War Boot
+    // 1. Back Leg & Sleek Black Stickman Foot
     drawConnectedLimb(ctx, lHip, lLegIK.mid, lLegIK.end, {
       upperWidth: thighW,
       lowerWidth: calfW,
-      upperColor: pantCol,
-      lowerColor: pantCol,
-      highlightColor: '#4c423b',
-      textureKind: 'cloth',
-      kneeGuardColor: this.role === 'recruit_b' || this.role === 'soldier' ? '#6c7582' : undefined,
-      bootColor: this.role === 'recruit_b' ? '#362519' : '#4a3222',
+      upperColor: stickBlack,
+      lowerColor: stickBlack,
+      highlightColor: stickHi,
     });
-    drawArticulatedFoot(ctx, lLegIK.end, lFootPitch, 16, 6.2, this.role === 'recruit_b' ? '#362519' : '#452e1e');
+    drawArticulatedFoot(ctx, lLegIK.end, lFootPitch, this.role === 'recruit_b' ? 16 : 14, 5.4, stickBlack);
 
     // Shield worn on back for Recruit B when not blocking/walling!
     if (this.role === 'recruit_b' && !wallMode && !isBlocking && action !== 'BLOCK') {
-      this.drawRoundShield(ctx, chestX - 18, chestY + 20, -0.35, 1.02, false, false);
+      this.drawRoundShield(ctx, chestX - 18, chestY + 20, -0.35, 1.04, false, false);
     }
 
-    // 2. Back Weapon Arm & Weapon + Warm Skin/Gauntlet Grip Hand!
+    // 2. Back Weapon Arm & Weapon + Black Stickman Grip Hand!
     drawConnectedLimb(ctx, rShoulder, rArmIK.mid, rArmIK.end, {
       upperWidth: bicepW,
       lowerWidth: forearmW,
-      upperColor: sleeveCol,
-      lowerColor: skinTone,
-      highlightColor: '#dab89e',
-      textureKind: 'cloth',
-      wrapColor: this.role === 'trainer' ? '#cfc0a3' : undefined,
-      ironBracerColor: this.role === 'recruit_b' ? '#6e7885' : undefined,
-      wristCordColor: this.role === 'protagonist' ? '#eb6e2d' : undefined,
+      upperColor: stickBlack,
+      lowerColor: stickBlack,
+      highlightColor: stickHi,
+      wrapColor: this.role === 'trainer' ? '#cbb794' : undefined,
+      ironBracerColor: this.role === 'recruit_b' ? '#917454' : undefined,
+      wristCordColor: this.role === 'protagonist' ? '#e8642c' : undefined,
     });
     this.drawRoleWeapon(ctx, rArmIK.end, weaponAngle + this.weaponSpring.value * 0.25, time, wallMode);
     drawSculptedHand(
       ctx,
       rArmIK.end,
       weaponAngle,
-      this.role === 'recruit_b' ? 5.2 : 4.4,
+      this.role === 'recruit_b' ? 5.0 : 4.2,
       false,
-      this.role === 'recruit_b' ? '#4a505a' : skinTone
+      stickBlack
     );
 
     // 3. Torso / Garment / Armour (exact reference sheets!)
     this.drawTorso(ctx, hipX, hipY, chestX, chestY, time);
 
-    // 4. Front Leg & Boot
+    // 4. Front Leg & Stickman Foot
     drawConnectedLimb(ctx, rHip, rLegIK.mid, rLegIK.end, {
       upperWidth: thighW,
       lowerWidth: calfW,
-      upperColor: pantCol,
-      lowerColor: pantCol,
-      highlightColor: '#564b44',
-      textureKind: 'cloth',
-      kneeGuardColor: this.role === 'recruit_b' || this.role === 'soldier' ? '#7a8492' : undefined,
-      bootColor: this.role === 'recruit_b' ? '#3f2b1d' : '#523726',
+      upperColor: stickBlack,
+      lowerColor: stickBlack,
+      highlightColor: stickHi,
     });
-    drawArticulatedFoot(ctx, rLegIK.end, rFootPitch, 16, 6.2, this.role === 'recruit_b' ? '#3f2b1d' : '#4d3423');
+    drawArticulatedFoot(ctx, rLegIK.end, rFootPitch, this.role === 'recruit_b' ? 16 : 14, 5.4, stickBlack);
 
-    // 5. Anatomical Neck & Semi-Realistic Sculpted Head!
-    drawConnectedLimb(ctx, { x: chestX, y: chestY }, neck, headPos, {
-      upperWidth: this.role === 'recruit_b' ? 12 : 9.5,
-      lowerWidth: this.role === 'recruit_b' ? 11 : 8.8,
-      upperColor: skinTone,
-      lowerColor: skinTone,
-      highlightColor: '#dfb99e',
+    // 5. Stickman Neck & Iconic Expressive White Stickman Head!
+    drawConnectedLimb(ctx, { x: chestX, y: chestY }, neck, { x: headPos.x, y: headPos.y + 8 }, {
+      upperWidth: this.role === 'recruit_b' ? 7.4 : 5.6,
+      lowerWidth: this.role === 'recruit_b' ? 7.0 : 5.2,
+      upperColor: stickBlack,
+      lowerColor: stickBlack,
+      highlightColor: stickHi,
     });
     this.drawRoleHead(ctx, headPos, headPitch, action, isBlocking || isParry);
 
-    // 6. Front Arm + Sculpted Hand + Shield (if carrying shield)
+    // 6. Front Arm + Black Stickman Hand + Shield (if carrying shield)
     drawConnectedLimb(ctx, lShoulder, lArmIK.mid, lArmIK.end, {
       upperWidth: bicepW,
       lowerWidth: forearmW,
-      upperColor: sleeveCol,
-      lowerColor: skinTone,
-      highlightColor: '#dab89e',
-      textureKind: 'cloth',
-      wrapColor: this.role === 'trainer' ? '#cfc0a3' : this.role === 'soldier' ? '#6b482e' : undefined,
-      ironBracerColor: this.role === 'recruit_b' ? '#6e7885' : undefined,
+      upperColor: stickBlack,
+      lowerColor: stickBlack,
+      highlightColor: stickHi,
+      wrapColor: this.role === 'trainer' ? '#cbb794' : undefined,
+      ironBracerColor: this.role === 'recruit_b' ? '#8d95a3' : undefined,
     });
     drawSculptedHand(
       ctx,
       lArmIK.end,
       0.2,
-      this.role === 'recruit_b' ? 5.2 : 4.4,
+      this.role === 'recruit_b' ? 5.0 : 4.2,
       false,
-      this.role === 'recruit_b' ? '#4a505a' : skinTone
+      stickBlack
     );
 
     if (this.role === 'protagonist') {
@@ -665,7 +643,9 @@ export class HumanCharacterRig {
     ctx.stroke();
     ctx.restore();
 
-    drawCachedPart(ctx, part, midX, midY + 3, spineTilt, 1.08, 1.22);
+    const scaleY = this.role === 'trainer' ? 0.96 : this.role === 'recruit_b' ? 1.0 : 0.96;
+    const offsetY = this.role === 'trainer' ? 8 : 4;
+    drawCachedPart(ctx, part, midX, midY + offsetY, spineTilt, 1.04, scaleY);
     void time;
   }
 
@@ -676,285 +656,321 @@ export class HumanCharacterRig {
     action: RigAction,
     bracing: boolean
   ): void {
-    // Semi-realistic ~7.2-head warrior cranium proportion (with nose bridge, eye sockets, ear & jaw!)
-    const r = this.role === 'recruit_b' ? 14.5 : this.role === 'trainer' ? 13.6 : 13.2;
-    const skinBase = this.role === 'protagonist' ? '#d4ac90' : this.role === 'trainer' ? '#ba967c' : '#c79f83';
-    const skinShadow = this.role === 'protagonist' ? '#9e755a' : '#85644d';
+    // Iconic Stickman Prototype round warm-white heads matching charactersdesign/* & assets/* (~4.2-4.8 heads!)
+    const r =
+      this.role === 'recruit_b'
+        ? 22.5
+        : this.role === 'trainer'
+        ? 21.5
+        : this.role === 'protagonist' || this.role === 'recruit_a'
+        ? 21.0
+        : 20.5;
 
     ctx.save();
     ctx.translate(pos.x, pos.y);
     ctx.rotate(pitch);
 
-    // Ear silhouette on back jaw
-    ctx.fillStyle = skinShadow;
-    ctx.strokeStyle = '#18100c';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.ellipse(-r * 0.72, 2, 2.8, 4.2, -0.1, 0, Math.PI * 2);
+    // Warm paper-ivory stickman head with crisp dark-ink outline & subtle crescent edge shade
+    const headGrad = ctx.createRadialGradient(r * 0.28, -r * 0.25, 3, -r * 0.15, 0, r * 1.25);
+    headGrad.addColorStop(0, '#fdfbf7');
+    headGrad.addColorStop(0.72, '#f5efe4');
+    headGrad.addColorStop(1, '#dfd5c6');
+    ctx.fillStyle = headGrad;
+    ctx.strokeStyle = '#140c09';
+    ctx.lineWidth = 2.7;
+    traceOrganicHead(ctx, 0, 0, r * 1.04, r * 0.96, 0.9);
     ctx.fill();
-    ctx.stroke();
-
-    // Sculpted semi-realistic cranium + cheekbones + jawline (fast shaded gradient, zero per-frame clip mask)
-    const sg = ctx.createRadialGradient(r * 0.25, -r * 0.2, 2, -r * 0.1, 0, r * 1.15);
-    sg.addColorStop(0, '#e6c2a8');
-    sg.addColorStop(0.6, skinBase);
-    sg.addColorStop(1, skinShadow);
-    ctx.fillStyle = sg;
-    ctx.strokeStyle = '#160e0b';
-    ctx.lineWidth = 2.4;
-    traceOrganicHead(ctx, 0, 0, r * 0.94, r * 1.08, 0.79);
-    ctx.fill();
-    ctx.stroke();
-
-    // Soft orbital brow shadow stroke
-    ctx.fillStyle = 'rgba(72, 38, 24, 0.24)';
-    ctx.fillRect(-r * 0.68, -5.8, r * 1.48, 3.6);
-
-    // Sculpted nose bridge & tip shadow (semi-realistic facial landmark!)
-    ctx.strokeStyle = 'rgba(64, 34, 22, 0.72)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(7.2, -2);
-    ctx.lineTo(9.8, 3.8);
-    ctx.lineTo(7.4, 4.8);
     ctx.stroke();
 
     if (this.role === 'protagonist') {
-      // Expressive nervous -> fierce Tether eyes (sclera + dark iris) & curved brows
-      const intense = action === 'PARRY' || action === 'ATTACK' || action === 'ATTACK_3' || bracing;
-      [2.2, 9.6].forEach((ex) => {
-        ctx.fillStyle = '#f5eee6';
+      // Protagonist (Tether): expressive ink oval eyes, worried arched brows -> fierce battle brows, sweat bead, layered burnt-orange turban!
+      const intense = action === 'PARRY' || action === 'ATTACK' || action === 'ATTACK_2' || action === 'ATTACK_3' || bracing;
+      [3.5, 13.5].forEach((ex) => {
+        ctx.fillStyle = '#140d0a';
         ctx.beginPath();
-        ctx.ellipse(ex, -0.8, 2.3, intense ? 1.5 : 1.9, 0, 0, Math.PI * 2);
+        ctx.ellipse(ex, 0.5, 2.2, intense ? 2.8 : 3.4, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#1e1612';
+        ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(ex + 0.5, -0.8, 1.3, 0, Math.PI * 2);
+        ctx.arc(ex - 0.6, -0.8, 0.75, 0, Math.PI * 2);
         ctx.fill();
       });
-      ctx.strokeStyle = '#1b110c';
-      ctx.lineWidth = 1.7;
+
+      // Expressive brows + mouth
+      ctx.strokeStyle = '#140c09';
+      ctx.lineWidth = 2.0;
       ctx.beginPath();
       if (intense) {
-        ctx.moveTo(-0.5, -4);
-        ctx.lineTo(5.5, -2.5);
-        ctx.moveTo(7.5, -2.5);
-        ctx.lineTo(12.2, -4);
+        ctx.moveTo(-0.5, -5.8);
+        ctx.lineTo(7.2, -3.4);
+        ctx.moveTo(9.8, -3.4);
+        ctx.lineTo(16.8, -5.8);
+        ctx.moveTo(4.5, 10.8);
+        ctx.lineTo(12.2, 10.2);
       } else {
-        ctx.moveTo(-0.5, -2.6);
-        ctx.lineTo(4.8, -4.8);
-        ctx.moveTo(7.5, -4.8);
-        ctx.lineTo(12, -2.6);
+        ctx.moveTo(-0.5, -3.5);
+        ctx.quadraticCurveTo(3.5, -6.5, 7.0, -7.0);
+        ctx.moveTo(10.0, -7.0);
+        ctx.quadraticCurveTo(13.5, -6.5, 16.8, -3.5);
+        ctx.moveTo(4.8, 12.2);
+        ctx.quadraticCurveTo(9.0, 9.2, 12.8, 11.8);
       }
-      ctx.moveTo(3.2, 8.2);
-      ctx.quadraticCurveTo(6.8, intense ? 7.2 : 6.4, 9.8, 8.2);
       ctx.stroke();
 
-      // Grit/bruise & sweat bead
-      ctx.fillStyle = '#c8e4f5';
-      ctx.strokeStyle = '#22313f';
-      ctx.lineWidth = 1.0;
-      ctx.beginPath();
-      ctx.moveTo(-5.5, -1.5);
-      ctx.quadraticCurveTo(-7.5, 2.4, -5.5, 3.8);
-      ctx.quadraticCurveTo(-3.5, 2.4, -5.5, -1.5);
-      ctx.fill();
-      ctx.stroke();
+      // Iconic nervous sweat drop on temple when idle/hurt
+      if (!intense) {
+        ctx.fillStyle = '#e5f2fa';
+        ctx.strokeStyle = '#1b242c';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(-7.5, -2.5);
+        ctx.quadraticCurveTo(-10.5, 2.8, -7.5, 5.2);
+        ctx.quadraticCurveTo(-4.5, 2.8, -7.5, -2.5);
+        ctx.fill();
+        ctx.stroke();
+      }
 
-      // Thick bulbous wrapped burnt-orange headwrap covering crown & forehead cleanly!
-      ctx.fillStyle = '#d96534';
+      // Rich layered burnt-orange folded cloth turban covering crown & forehead + back knot!
+      const turbGrad = ctx.createLinearGradient(-r, -r - 12, r, 0);
+      turbGrad.addColorStop(0, '#e0723e');
+      turbGrad.addColorStop(0.6, '#cf5d2d');
+      turbGrad.addColorStop(1, '#a9451f');
+      ctx.fillStyle = turbGrad;
       ctx.strokeStyle = '#140c09';
-      ctx.lineWidth = 2.4;
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
-      ctx.moveTo(-r - 3, 1);
-      ctx.bezierCurveTo(-r - 5, -r - 11, 0, -r - 12, r + 3, -4);
-      ctx.quadraticCurveTo(r + 2, -1, 0, -5.5);
-      ctx.quadraticCurveTo(-r * 0.5, -6, -r - 3, 1);
+      ctx.moveTo(-r - 4, 2);
+      ctx.bezierCurveTo(-r - 7, -r - 14, 2, -r - 16, r + 4, -5);
+      ctx.quadraticCurveTo(r + 1, -1, 1, -7.5);
+      ctx.quadraticCurveTo(-r * 0.55, -8, -r - 4, 2);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+
+      // Turban cloth wrap creases
       ctx.strokeStyle = '#140c09';
       ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.moveTo(-12, -12);
-      ctx.quadraticCurveTo(2, -15, 14, -7);
-      ctx.moveTo(-10, -7);
-      ctx.quadraticCurveTo(3, -10, 14, -4.5);
+      ctx.moveTo(-17, -14);
+      ctx.quadraticCurveTo(2, -18, 19, -8);
+      ctx.moveTo(-14, -8);
+      ctx.quadraticCurveTo(3, -12, 18, -5.5);
+      ctx.moveTo(-4, -22);
+      ctx.quadraticCurveTo(6, -18, 13, -10);
       ctx.stroke();
     } else if (this.role === 'trainer') {
-      // Battle-hardened eye (sclera + dark iris) + cheek scar + ash-gray hair lock + tall wrapped face mask + dark turban!
-      ctx.fillStyle = '#eee6dd';
+      // Veteran Trainer: one stern half-lidded weary eye + cheek scar, sweeping ash-gray hair lock, dark cloth face mask, indigo turban!
+      ctx.fillStyle = '#f8f5ef';
+      ctx.strokeStyle = '#140c09';
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.ellipse(9.2, -1.6, 2.3, 1.4, 0, 0, Math.PI * 2);
+      ctx.ellipse(11.5, -1.8, 4.4, 2.7, 0, 0, Math.PI * 2);
       ctx.fill();
+      ctx.stroke();
       ctx.fillStyle = '#12151c';
       ctx.beginPath();
-      ctx.arc(9.6, -1.6, 1.1, 0, Math.PI * 2);
+      ctx.arc(12.2, -1.6, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      // Heavy calm half-lidded upper eyelid + stern brow + vertical cheek scar
+      ctx.fillStyle = '#e3dacb';
+      ctx.beginPath();
+      ctx.moveTo(6.8, -2.0);
+      ctx.lineTo(16.2, -2.0);
+      ctx.arc(11.5, -1.8, 4.6, 0, Math.PI, true);
+      ctx.closePath();
       ctx.fill();
       ctx.strokeStyle = '#12151c';
-      ctx.lineWidth = 1.9;
+      ctx.lineWidth = 2.1;
       ctx.beginPath();
-      ctx.moveTo(5.2, -4.5);
-      ctx.lineTo(13.2, -3.8);
+      ctx.moveTo(6.5, -2.0);
+      ctx.lineTo(16.5, -2.0);
+      ctx.moveTo(6.0, -7.2);
+      ctx.lineTo(17.5, -6.2);
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(92, 54, 48, 0.78)';
-      ctx.lineWidth = 1.3;
+      // Vertical pale/crimson cheek scar
+      ctx.strokeStyle = 'rgba(110, 56, 48, 0.85)';
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.moveTo(10, 0.5);
-      ctx.lineTo(9.4, 5.2);
+      ctx.moveTo(13.2, 0.6);
+      ctx.lineTo(12.4, 6.4);
       ctx.stroke();
 
-      // Snug dark wrapped cloth mask high over nose bridge & chin
-      ctx.fillStyle = '#1c2430';
+      // Snug dark charcoal-navy face mask covering nose bridge & lower jaw
+      ctx.fillStyle = '#1d2430';
       ctx.strokeStyle = '#0c0f15';
-      ctx.lineWidth = 2.3;
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.moveTo(-r - 1, -0.5);
-      ctx.quadraticCurveTo(4, -2.5, r + 1.2, 0.5);
-      ctx.arc(0, 0, r + 1, 0.05, Math.PI - 0.05);
+      ctx.moveTo(-r - 1.5, -0.5);
+      ctx.quadraticCurveTo(5, -3.5, r + 1.5, 1.0);
+      ctx.arc(0, 0, r * 1.02, 0.05, Math.PI - 0.05);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+      ctx.strokeStyle = 'rgba(10, 12, 18, 0.7)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(-14, 7);
+      ctx.quadraticCurveTo(2, 10, 17, 6);
+      ctx.stroke();
 
-      // Sweeping ash-gray hair lock shading left eye
-      ctx.fillStyle = '#b4b8bd';
+      // Sweeping ash-silver/gray hair lock falling over back eye (trainer.png!)
+      ctx.fillStyle = '#c5c9cf';
       ctx.strokeStyle = '#14171d';
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 2.0;
       ctx.beginPath();
-      ctx.moveTo(-11, -7);
-      ctx.quadraticCurveTo(1, -11, 5.5, 2.5);
-      ctx.lineTo(-1, -0.5);
-      ctx.lineTo(-3, 4.5);
-      ctx.quadraticCurveTo(-14, -1, -11, -7);
+      ctx.moveTo(-16, -9);
+      ctx.quadraticCurveTo(2, -14, 8.5, 4.5);
+      ctx.lineTo(1.5, 0.5);
+      ctx.lineTo(0.2, 7.2);
+      ctx.quadraticCurveTo(-7, 2, -9, 6);
+      ctx.quadraticCurveTo(-19, 0, -16, -9);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Thick folded indigo turban wrap
-      ctx.fillStyle = '#2d3b4d';
+      // Layered dark indigo turban wrap
+      const tTurb = ctx.createLinearGradient(-r, -r - 14, r, 0);
+      tTurb.addColorStop(0, '#364457');
+      tTurb.addColorStop(1, '#202936');
+      ctx.fillStyle = tTurb;
       ctx.strokeStyle = '#0d1118';
-      ctx.lineWidth = 2.4;
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
-      ctx.moveTo(-r - 3, -1);
-      ctx.bezierCurveTo(-r - 4, -r - 11, 2, -r - 11, r + 3, -3.5);
-      ctx.quadraticCurveTo(0, -8.5, -r - 3, -1);
+      ctx.moveTo(-r - 4, -1.5);
+      ctx.bezierCurveTo(-r - 6, -r - 15, 2, -r - 15, r + 4, -5);
+      ctx.quadraticCurveTo(0, -11, -r - 4, -1.5);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
       ctx.strokeStyle = '#0d1118';
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.moveTo(-11, -12);
-      ctx.quadraticCurveTo(2, -15, 14, -7);
+      ctx.moveTo(-16, -15);
+      ctx.quadraticCurveTo(2, -19, 19, -9);
+      ctx.moveTo(-13, -9);
+      ctx.quadraticCurveTo(3, -13, 18, -6);
       ctx.stroke();
     } else if (this.role === 'recruit_a') {
-      // Confident half-smirk + raised eyebrow + sclera/iris + folded terracotta headwrap
-      [3.6, 10.6].forEach((ex) => {
-        ctx.fillStyle = '#f3ece4';
+      // Recruit A: cocky raised brow + half-lidded eyes + confident smirk + terracotta headwrap!
+      [4.5, 14.5].forEach((ex) => {
+        ctx.fillStyle = '#140d0a';
         ctx.beginPath();
-        ctx.ellipse(ex, -0.4, 2.1, 1.7, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#1b130e';
-        ctx.beginPath();
-        ctx.arc(ex + 0.5, -0.4, 1.2, 0, Math.PI * 2);
-        ctx.fill();
-      });
-      ctx.strokeStyle = '#140d0a';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(0.8, -4.2);
-      ctx.lineTo(6.2, -3.0);
-      ctx.moveTo(8.2, -5.0);
-      ctx.lineTo(13.2, -3.8);
-      ctx.moveTo(3.6, 7.6);
-      ctx.quadraticCurveTo(8.4, 9.0, 11.4, 6.4);
-      ctx.stroke();
-
-      ctx.fillStyle = '#bf513c';
-      ctx.strokeStyle = '#140c09';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.moveTo(-r - 2.5, -0.5);
-      ctx.bezierCurveTo(-r - 3.5, -r - 9.5, 1, -r - 9.5, r + 2.5, -3);
-      ctx.quadraticCurveTo(0, -8, -r - 2.5, -0.5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    } else if (this.role === 'recruit_b') {
-      // Heavy beard & jaw stubble + furious scowl + sclera/iris + thick charcoal tied bandana
-      ctx.fillStyle = 'rgba(42, 34, 28, 0.72)';
-      for (let sx = -4; sx <= 12; sx += 2.6) {
-        ctx.fillRect(sx, 7.8 + (Math.abs(sx) % 2), 1.6, 4.4);
-      }
-      [3.8, 11.0].forEach((ex) => {
-        ctx.fillStyle = '#f2eae1';
-        ctx.beginPath();
-        ctx.ellipse(ex, -0.8, 2.1, 1.5, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#160e0b';
-        ctx.beginPath();
-        ctx.arc(ex + 0.5, -0.8, 1.2, 0, Math.PI * 2);
+        ctx.ellipse(ex, 0.2, 2.5, 2.0, 0, 0, Math.PI * 2);
         ctx.fill();
       });
       ctx.strokeStyle = '#140d0a';
       ctx.lineWidth = 2.1;
       ctx.beginPath();
-      ctx.moveTo(0.5, -4.6);
-      ctx.lineTo(6.8, -2.0);
-      ctx.moveTo(8.6, -2.0);
-      ctx.lineTo(13.8, -4.6);
-      ctx.moveTo(3, 7.6);
-      ctx.lineTo(10.8, 6.8);
+      ctx.moveTo(0.8, -5.2);
+      ctx.lineTo(8.0, -3.5);
+      ctx.moveTo(10.8, -5.8);
+      ctx.quadraticCurveTo(14.5, -7.8, 17.5, -4.8);
+      // Confident half-smirk
+      ctx.moveTo(4.2, 9.8);
+      ctx.quadraticCurveTo(11.0, 12.2, 15.8, 7.8);
       ctx.stroke();
 
-      ctx.fillStyle = '#38342e';
-      ctx.strokeStyle = '#12100d';
-      ctx.lineWidth = 2.3;
+      // Terracotta headwrap with wrap lines
+      const raTurb = ctx.createLinearGradient(-r, -r - 10, r, 0);
+      raTurb.addColorStop(0, '#c75c43');
+      raTurb.addColorStop(1, '#9b3e2b');
+      ctx.fillStyle = raTurb;
+      ctx.strokeStyle = '#140c09';
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
-      ctx.moveTo(-r - 2, 0);
-      ctx.bezierCurveTo(-r - 2, -r - 8, 1, -r - 8, r + 2, -2);
-      ctx.quadraticCurveTo(0, -7, -r - 2, 0);
+      ctx.moveTo(-r - 3.5, -1);
+      ctx.bezierCurveTo(-r - 5, -r - 12, 2, -r - 13, r + 3.5, -4);
+      ctx.quadraticCurveTo(0, -10.5, -r - 3.5, -1);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#24211d';
+      ctx.strokeStyle = '#140c09';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-15, -13);
+      ctx.quadraticCurveTo(2, -16, 17, -7.5);
+      ctx.stroke();
+    } else if (this.role === 'recruit_b') {
+      // Recruit B: heavy jaw stubble beard, furious scowl, thick furrowed brows, dark tied bandana!
+      ctx.fillStyle = 'rgba(42, 34, 28, 0.78)';
+      for (let sx = -7; sx <= 16; sx += 2.8) {
+        ctx.fillRect(sx, 10.5 + (Math.abs(sx) % 3), 1.6, 5.2);
+      }
+      [4.5, 15.0].forEach((ex) => {
+        ctx.fillStyle = '#140d0a';
+        ctx.beginPath();
+        ctx.ellipse(ex, -0.5, 2.5, 2.3, 0, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.strokeStyle = '#140d0a';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(0.2, -6.4);
+      ctx.lineTo(8.5, -2.5);
+      ctx.moveTo(11.0, -2.5);
+      ctx.lineTo(18.5, -6.4);
+      ctx.lineWidth = 2.2;
+      ctx.moveTo(3.8, 9.6);
+      ctx.quadraticCurveTo(9.5, 7.6, 15.2, 9.6);
+      ctx.stroke();
+
+      // Charcoal tied bandana + fluttering double knot tails
+      ctx.fillStyle = '#3b3831';
+      ctx.strokeStyle = '#12100d';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(-r - 2.5, -0.5);
+      ctx.bezierCurveTo(-r - 3, -r - 10, 2, -r - 10, r + 2.5, -3);
+      ctx.quadraticCurveTo(0, -9, -r - 2.5, -0.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#292620';
       ctx.beginPath();
       ctx.moveTo(-r + 1, -2);
-      ctx.lineTo(-r - 10, -6.5);
-      ctx.lineTo(-r - 6, 1.5);
+      ctx.lineTo(-r - 13, -8.5);
+      ctx.lineTo(-r - 7, 1.5);
+      ctx.lineTo(-r - 12, 4.5);
+      ctx.lineTo(-r - 2, 1.5);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
     } else {
-      // Royal Soldier: Domed riveted iron kettle-helm + brim + nasal guard + resolute sclera/iris
-      [3.8, 10.6].forEach((ex) => {
-        ctx.fillStyle = '#efe8df';
-        ctx.beginPath();
-        ctx.ellipse(ex, 0.6, 1.9, 1.5, 0, 0, Math.PI * 2);
-        ctx.fill();
+      // Royal Soldier: Domed riveted iron kettle-helm + brim + nasal guard + resolute scowl
+      [4.5, 14.2].forEach((ex) => {
         ctx.fillStyle = '#140e0b';
         ctx.beginPath();
-        ctx.arc(ex + 0.4, 0.6, 1.1, 0, Math.PI * 2);
+        ctx.ellipse(ex, 1.2, 2.2, 2.2, 0, 0, Math.PI * 2);
         ctx.fill();
       });
+      ctx.strokeStyle = '#140e0b';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(1.2, -3.5);
+      ctx.lineTo(7.5, -1.8);
+      ctx.moveTo(10.5, -1.8);
+      ctx.lineTo(16.8, -3.5);
+      ctx.moveTo(4.5, 9.8);
+      ctx.lineTo(13.5, 9.8);
+      ctx.stroke();
 
       ctx.fillStyle = '#7e8896';
       ctx.strokeStyle = '#12151a';
-      ctx.lineWidth = 2.4;
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.arc(0, -2, r + 2.5, Math.PI * 0.98, 0.06, false);
+      ctx.arc(0, -2.5, r + 2.5, Math.PI * 0.98, 0.06, false);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = '#58606d';
       ctx.beginPath();
-      ctx.ellipse(0, -2, r + 7, 4.8, -0.04, 0, Math.PI * 2);
+      ctx.ellipse(0, -2.5, r + 8, 5.2, -0.04, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#757e8c';
-      ctx.fillRect(6, -2, 3.4, 9.5);
-      ctx.strokeRect(6, -2, 3.4, 9.5);
+      ctx.fillRect(8.5, -2.5, 3.8, 10.5);
+      ctx.strokeRect(8.5, -2.5, 3.8, 10.5);
     }
 
     ctx.restore();
